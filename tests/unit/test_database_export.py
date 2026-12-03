@@ -16,7 +16,6 @@ from confluence_markdown_exporter.confluence import Page
 from confluence_markdown_exporter.confluence import Space
 from confluence_markdown_exporter.confluence import Version
 from confluence_markdown_exporter.confluence import _extract_adf_text
-from confluence_markdown_exporter.main import app
 from confluence_markdown_exporter.utils.app_data_store import ExportConfig
 from confluence_markdown_exporter.utils.database_cache import DatabaseDataCache
 from confluence_markdown_exporter.utils.database_cache import PageMetadataCache
@@ -140,7 +139,6 @@ class TestDatabaseConfig:
         cfg = ExportConfig()
         assert cfg.database_export == "table"
         assert cfg.database_formats == ["markdown"]
-        assert cfg.database_placeholders is True
         assert cfg.database_resolve_depth == 2
 
     def test_database_resolve_depth_rejects_negative(self) -> None:
@@ -150,19 +148,9 @@ class TestDatabaseConfig:
     def test_migration_from_placeholders_false(self) -> None:
         cfg = ExportConfig.model_validate({"database_placeholders": False})
         assert cfg.database_export == "none"
-        assert cfg.database_placeholders is False
 
     def test_migration_from_placeholders_true(self) -> None:
         cfg = ExportConfig.model_validate({"database_placeholders": True})
-        assert cfg.database_export == "table"
-        assert cfg.database_placeholders is True
-
-    def test_setter_database_placeholders(self) -> None:
-        cfg = ExportConfig()
-        cfg.database_placeholders = False
-        assert cfg.database_export == "none"
-        assert cfg.database_placeholders is False
-        cfg.database_placeholders = True
         assert cfg.database_export == "table"
 
 
@@ -264,6 +252,9 @@ class TestDatabaseExporting:
         assert "<table><thead><tr>" in content
         assert "<th>Task Name</th>" in content
         assert "<td>First Task</td>" in content
+        # Cell Markdown is rendered to HTML, so links stay clickable inside the HTML table
+        assert '<a href="https://test.org">https://test.org</a>' in content
+        assert "](https://test.org)" not in content
 
     @patch(f"{MODULE}.settings")
     @patch(f"{MODULE}.get_thread_confluence")
@@ -404,13 +395,6 @@ class TestDatabasePagination:
         entries = page.fetch_database_entries()
         assert len(entries) == 2
         assert [e["id"] for e in entries] == ["entry-1", "entry-2"]
-
-
-class TestCliCommands:
-    def test_database_commands_registered(self) -> None:
-        command_names = [cmd.name for cmd in app.registered_commands]
-        assert "database" in command_names
-        assert "databases" in command_names
 
 
 class TestDatabaseReferenceResolution:

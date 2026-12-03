@@ -249,14 +249,14 @@ class TestDatabases:
         with patch(f"{MODULE}._search_pages", side_effect=_search(results)):
             assert [int(p.id) for p in folder.pages] == [2, 3]
 
-    def test_placeholders_disabled_skips_database_search(self) -> None:
+    def test_database_export_none_skips_database_search(self) -> None:
         page = Descendant.from_json(_page_json(2, "Page", [(123, "Docs")]), BASE_URL)
         database = Descendant.from_json(_page_json(3, "Tasks", [(123, "Docs")]), BASE_URL)
         folder = Folder(base_url=BASE_URL, id=123, title="Docs")
         results = {"page": [page], "database": [database]}
         with (
             patch(f"{MODULE}._search_pages", side_effect=_search(results)) as search,
-            patch(f"{MODULE}.settings.export.database_placeholders", new=False),
+            patch(f"{MODULE}.settings.export.database_export", new="none"),
         ):
             assert [int(p.id) for p in folder.pages] == [2]
         assert all("database" not in c.args[0] for c in search.call_args_list)

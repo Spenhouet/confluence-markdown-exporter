@@ -90,6 +90,7 @@ from confluence_markdown_exporter.utils.rich_console import get_stats
 from confluence_markdown_exporter.utils.rich_console import reset_stats
 from confluence_markdown_exporter.utils.table_converter import _MAX_TABLE_LINE_LEN
 from confluence_markdown_exporter.utils.table_converter import TableConverter
+from confluence_markdown_exporter.utils.table_converter import _render_cell_html
 from confluence_markdown_exporter.utils.table_converter import normalize_table_cell_text
 from confluence_markdown_exporter.utils.table_converter import to_markdown_table
 
@@ -1206,9 +1207,7 @@ def _add_databases(
     Server/DC has no databases and rejects the query with an HTTP error, which is
     ignored here so page discovery is not affected.
     """
-    if settings.export.database_export == "none" or not getattr(
-        settings.export, "database_placeholders", True
-    ):
+    if settings.export.database_export == "none":
         return [*pages]
     try:
         databases = _search_pages(f"type=database AND {scope_cql}", base_url)
@@ -1233,10 +1232,9 @@ def _add_databases(
 
 
 def _database_placeholder(title: str, web_url: str) -> str:
-    """HTML body for a Confluence database, whose entries the API does not provide."""
+    """HTML body of the placeholder page written for a Confluence database."""
     return (
-        "<p>This is a Confluence database. Its entries cannot be exported because "
-        "the Confluence API does not provide them.</p>"
+        "<p>This is a Confluence database. Its entries are not part of this export.</p>"
         f'<p><a href="{html.escape(web_url)}">Open {html.escape(title)} in Confluence</a></p>'
     )
 
@@ -1518,48 +1516,31 @@ class Page(Document):
         return attachment_entries
 
     def _export_database_content(self) -> dict[str, AttachmentEntry]:
-        if settings.export.database_export == "none" or not getattr(
-            settings.export, "database_placeholders", True
-        ):
-            logger.info(
-                "Skipping Confluence database '%s' (id=%s) because database_export is 'none'",
-                self.title,
-                self.id,
-            )
+        if settings.export.database_export == "none":
+            logger.info("Skipping Confluence database '%s' (id=%s)", self.title, self.id)
             return {}
-        if settings.export.database_export == "placeholder":
-            self.export_markdown()
-            logger.info(
-                f"'{self.title}' is a Confluence database. Its entries cannot be exported, "
-                "so a placeholder page with a link to it was written."
-            )
-            logger.info(
-                "Exported '%s' -> %s", self.title, settings.export.output_path / self.export_path
-            )
-            return {}
-
-        try:
-            self.export_database()
-            logger.info(
-                "Exported database '%s' -> %s",
-                self.title,
-                settings.export.output_path / self.export_path,
-            )
-        except Exception as e:  # noqa: BLE001
-            logger.warning(
-                "Failed to export database '%s' (id=%s): %s. Falling back to placeholder.",
-                self.title,
-                self.id,
-                e,
-            )
-            self.export_markdown()
-            logger.info(
-                f"'{self.title}' is a Confluence database. Its entries cannot be exported, "
-                "so a placeholder page with a link to it was written."
-            )
-            logger.info(
-                "Exported '%s' -> %s", self.title, settings.export.output_path / self.export_path
-            )
+        if settings.export.database_export == "table":
+            try:
+                self.export_database()
+            except Exception as e:  # noqa: BLE001
+                logger.warning(
+                    "Failed to export database '%s' (id=%s): %s. Falling back to placeholder.",
+                    self.title,
+                    self.id,
+                    e,
+                )
+            else:
+                logger.info(
+                    "Exported database '%s' -> %s",
+                    self.title,
+                    settings.export.output_path / self.export_path,
+                )
+                return {}
+        self.export_markdown()
+        logger.info(
+            f"'{self.title}' is a Confluence database. Its entries were not exported, "
+            "so a placeholder page with a link to it was written."
+        )
         return {}
 
     def fetch_database_fields(self) -> list[dict[str, Any]]:
@@ -1594,14 +1575,17 @@ class Page(Document):
 
     def _format_in_scope_link(self, target_export_path: Path, target_title: str, label: str) -> str:
         """Format a link to an in-scope exported page or database."""
-        if settings.export.page_href == "wiki":
+        page_href = settings.export.page_href
+        if page_href == "wiki" and settings.export.table_format == "html":
+            page_href = "relative"
+        if page_href == "wiki":
             if PageTitleRegistry.is_ambiguous(target_title):
                 vault_path = target_export_path.with_suffix("").as_posix()
                 return f"[[{vault_path}|{label}]]"
             if target_title != label:
                 return f"[[{target_title}|{label}]]"
             return f"[[{label}]]"
-        if settings.export.page_href == "absolute":
+        if page_href == "absolute":
             return f"[{label}](/{str(target_export_path).lstrip('/')})"
         rel = os.path.relpath(target_export_path, self.export_path.parent).replace(os.sep, "/")
         return f"[{label}]({rel})"
@@ -1958,7 +1942,7 @@ class Page(Document):
         current_db_title: str | None = None,
     ) -> str:
         if resolve_depth is None:
-            resolve_depth = getattr(settings.export, "database_resolve_depth", 2)
+            resolve_depth = settings.export.database_resolve_depth
         if visited is None:
             visited = set()
         if current_db_id is None:
@@ -2096,29 +2080,23 @@ class Page(Document):
             ]
             rows.append(row)
 
-        doc_parts: list[str] = []
-        if settings.export.include_document_title:
-            doc_parts.append(f"# {self.title}\n")
-
-        if self.web_url:
-            doc_parts.append(f"[Open {self.title} in Confluence]({self.web_url})\n")
-
+        body = f"[Open {self.title} in Confluence]({self.web_url})\n\n" if self.web_url else ""
         if settings.export.table_format == "html":
             th_cells = "".join(f"<th>{html.escape(h)}</th>" for h in headers)
-            tr_rows = []
-            for row in rows:
-                td_cells = "".join(f"<td>{html.escape(c)}</td>" for c in row)
-                tr_rows.append(f"<tr>{td_cells}</tr>")
-            tbody = "".join(tr_rows)
-            table_html = f"<table><thead><tr>{th_cells}</tr></thead><tbody>{tbody}</tbody></table>"
-            doc_parts.append(table_html)
+            tr_rows = "".join(
+                "<tr>" + "".join(f"<td>{_render_cell_html(c)}</td>" for c in row) + "</tr>"
+                for row in rows
+            )
+            body += f"<table><thead><tr>{th_cells}</tr></thead><tbody>{tr_rows}</tbody></table>"
         else:
             normalized_rows = [[normalize_table_cell_text(cell) for cell in row] for row in rows]
-            table_md = tabulate(normalized_rows, headers=headers, tablefmt="pipe")
-            doc_parts.append(table_md)
+            body += tabulate(normalized_rows, headers=headers, tablefmt="pipe")
 
-        content = "\n\n".join(part.strip() for part in doc_parts if part.strip()) + "\n"
-        save_file(settings.export.output_path / self.export_path, content)
+        title = f"# {self.title}\n\n" if settings.export.include_document_title else ""
+        save_file(
+            settings.export.output_path / self.export_path,
+            self.Converter(self).document(title + body),
+        )
 
     def export_database_csv(
         self, fields: list[dict[str, Any]], entries: list[dict[str, Any]]
@@ -2851,7 +2829,10 @@ class Page(Document):
             html = self._resolve_plantumlcloud_placeholders(html)
             self._plantumlcloud_index = 0
             md_body = self.convert(html)
-            md_body = self._escape_template_placeholders(md_body)
+            return self.document(self._escape_template_placeholders(md_body))
+
+        def document(self, md_body: str) -> str:
+            """Return *md_body* with the page's front matter and breadcrumbs."""
             markdown = f"{self.front_matter}\n"
             if settings.export.page_breadcrumbs:
                 markdown += f"{self.breadcrumbs}\n"

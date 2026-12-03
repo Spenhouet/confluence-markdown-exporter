@@ -437,14 +437,6 @@ class ExportConfig(BaseModel):
         ),
     )
 
-    @property
-    def database_placeholders(self) -> bool:
-        return self.database_export != "none"
-
-    @database_placeholders.setter
-    def database_placeholders(self, value: bool) -> None:
-        self.database_export = "table" if value else "none"
-
     page_path_if_parent: str | None = Field(
         default=None,
         title="Page Path Template for Parent Pages",

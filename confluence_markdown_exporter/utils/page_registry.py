@@ -37,14 +37,6 @@ class PageTitleRegistry:
             cls._entries.clear()
             cls._export_paths.clear()
             cls._title_counts.clear()
-        try:
-            from confluence_markdown_exporter.utils.database_cache import DatabaseDataCache
-            from confluence_markdown_exporter.utils.database_cache import PageMetadataCache
-
-            DatabaseDataCache.reset()
-            PageMetadataCache.reset()
-        except ImportError:
-            pass
 
     @classmethod
     def register(cls, page_id: int, title: str, export_path: Path | None = None) -> None:

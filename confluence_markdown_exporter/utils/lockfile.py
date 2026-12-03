@@ -16,6 +16,8 @@ from pydantic import BaseModel
 from pydantic import Field
 from pydantic import ValidationError
 
+from confluence_markdown_exporter.utils.database_cache import DatabaseDataCache
+from confluence_markdown_exporter.utils.database_cache import PageMetadataCache
 from confluence_markdown_exporter.utils.page_registry import PageTitleRegistry
 from confluence_markdown_exporter.utils.rich_console import get_stats
 
@@ -256,6 +258,8 @@ class LockfileManager:
         cls._all_entries_snapshot = dict(cls._lock.all_pages())
         cls._seen_page_ids = set()
         PageTitleRegistry.reset()
+        DatabaseDataCache.reset()
+        PageMetadataCache.reset()
         for pid, entry in cls._all_entries_snapshot.items():
             try:
                 PageTitleRegistry.register(int(pid), entry.title)
