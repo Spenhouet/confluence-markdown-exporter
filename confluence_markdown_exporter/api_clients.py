@@ -81,15 +81,21 @@ def _try_fetch_cloud_id(base_url: str) -> str | None:
 
 
 def _get_confluence_sdk_url(base_url: str, auth: ApiDetails) -> str:
-    """Return the SDK URL for Confluence, using the API gateway when a Cloud ID is configured."""
-    if auth.cloud_id:
+    """Return the SDK URL for Confluence, using the API gateway when a Cloud ID is configured.
+
+    Session cookies are only valid on the instance itself, so the gateway is skipped for them.
+    """
+    if auth.cloud_id and not auth.session_cookies.get_secret_value():
         return f"{_GATEWAY_PREFIX}/confluence/{auth.cloud_id}"
     return base_url
 
 
 def _get_jira_sdk_url(base_url: str, auth: ApiDetails) -> str:
-    """Return the SDK URL for Jira, using the API gateway when a Cloud ID is configured."""
-    if auth.cloud_id:
+    """Return the SDK URL for Jira, using the API gateway when a Cloud ID is configured.
+
+    Session cookies are only valid on the instance itself, so the gateway is skipped for them.
+    """
+    if auth.cloud_id and not auth.session_cookies.get_secret_value():
         return f"{_GATEWAY_PREFIX}/jira/{auth.cloud_id}"
     return base_url
 
