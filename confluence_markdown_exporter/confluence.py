@@ -128,6 +128,9 @@ _AC_PARAMETER_TAGS = ["ac:parameter", "parameter"]
 _PLANTUMLCLOUD_PLACEHOLDER = "PlantUML Diagram"
 _FORGE_PLACEHOLDER = "We don't have a way to export this macro."
 _PLANTUMLCLOUD_FORGE_KEY_SUFFIX = "/static/plantumlcloud"
+# The "Mermaid diagram" Forge app keeps its source in `guest-params.input`.
+_MERMAID_FORGE_KEY_SUFFIX = "/static/mermaid-diagram"
+_FORGE_DIAGRAM_KEY_SUFFIXES = (_PLANTUMLCLOUD_FORGE_KEY_SUFFIX, _MERMAID_FORGE_KEY_SUFFIX)
 # Macros whose body.view shows content of other pages; a placeholder inside one has no
 # source in this page's body.storage.
 _INCLUDE_MACRO_NAMES = {
@@ -2741,7 +2744,7 @@ class Page(Document):
             self._panel_icon_map_cache: dict[str, str] | None = None
             self._plantuml_index: int = 0
             self._plantumlcloud_index: int = 0
-            self._resolved_plantumlcloud: list[str | None] = []
+            self._resolved_plantumlcloud: list[tuple[str, str | None]] = []
             self._storage_macros_cache: dict[str, list[Tag]] = {}
             self._storage_soup_cache: BeautifulSoup | None = None
             self._pagetree_descendants_cache: dict[int, list[Descendant]] = {}
@@ -4303,9 +4306,11 @@ class Page(Document):
                 ref = str(ref)
                 index = int(ref) if ref.isdigit() else -1
                 if 0 <= index < len(self._resolved_plantumlcloud):
-                    uml = self._resolved_plantumlcloud[index]
+                    language, uml = self._resolved_plantumlcloud[index]
                     if uml:
-                        return f"\n```plantuml\n{uml}\n```\n\n"
+                        return f"\n```{language}\n{uml}\n```\n\n"
+                    if language == "mermaid":
+                        return "\n<!-- Mermaid diagram (source not found) -->\n\n"
                 return "\n<!-- PlantUML diagram (source not found) -->\n\n"
 
             macro_id = el.get("data-macro-id")
@@ -4361,16 +4366,22 @@ class Page(Document):
                 return None
             if el.name in _AC_MACRO_TAGS:
                 return "classic" if _ac_attr(el, "name") == "plantumlcloud" else None
-            node = cls._forge_extension_node(el)
-            if node is not None:
-                key = node.find(
-                    ["ac:adf-attribute", "adf-attribute"],
-                    attrs={"key": "extension-key"},
-                    recursive=False,
-                )
-                if key and key.get_text(strip=True).endswith(_PLANTUMLCLOUD_FORGE_KEY_SUFFIX):
-                    return "forge"
+            if cls._forge_extension_key(el).endswith(_FORGE_DIAGRAM_KEY_SUFFIXES):
+                return "forge"
             return None
+
+        @classmethod
+        def _forge_extension_key(cls, el: object) -> str:
+            """Return the `extension-key` of a body.storage Forge extension, or ''."""
+            node = cls._forge_extension_node(el)
+            if node is None:
+                return ""
+            key = node.find(
+                ["ac:adf-attribute", "adf-attribute"],
+                attrs={"key": "extension-key"},
+                recursive=False,
+            )
+            return key.get_text(strip=True) if key else ""
 
         @classmethod
         def _plantumlcloud_storage_skip_kind(cls, el: object) -> str | None:
@@ -4446,6 +4457,35 @@ class Page(Document):
                 return None
             compressed = params.get("compressed", "").lower() == "true"
             return self._decode_plantumlcloud_data(data, compressed=compressed)
+
+        def _decode_storage_diagram(self, kind: str, el: Tag) -> tuple[str, str | None]:
+            """Decode a body.storage diagram element into (code fence language, source)."""
+            if self._forge_extension_key(el).endswith(_MERMAID_FORGE_KEY_SUFFIX):
+                return "mermaid", self._forge_mermaid_source(el)
+            return "plantuml", self._decode_storage_plantumlcloud(kind, el)
+
+        @classmethod
+        def _forge_mermaid_source(cls, extension: Tag) -> str | None:
+            """Return the Mermaid source of a Forge "Mermaid diagram" extension."""
+            node = cls._forge_extension_node(extension)
+            if node is None:
+                return None
+            params = node.find(
+                ["ac:adf-attribute", "adf-attribute"],
+                attrs={"key": "parameters"},
+                recursive=False,
+            )
+            param_tags = ["ac:adf-parameter", "adf-parameter"]
+            guest = (
+                params.find(param_tags, attrs={"key": "guest-params"}, recursive=False)
+                if params
+                else None
+            )
+            source = (
+                guest.find(param_tags, attrs={"key": "input"}, recursive=False) if guest else None
+            )
+            text = source.get_text().strip() if source else ""
+            return text or None
 
         def _decode_storage_plantumlcloud(self, kind: str, el: Tag) -> str | None:
             """Decode the diagram source of a body.storage PlantUML element."""
@@ -4708,7 +4748,11 @@ class Page(Document):
             """
             self._resolved_plantumlcloud = []
             storage = self.page.body_storage or ""
-            if _PLANTUMLCLOUD_PLACEHOLDER not in html and "plantumlcloud" not in storage:
+            if (
+                _PLANTUMLCLOUD_PLACEHOLDER not in html
+                and "plantumlcloud" not in storage
+                and _MERMAID_FORGE_KEY_SUFFIX not in storage
+            ):
                 return html
 
             soup = BeautifulSoup(html, "html.parser")
@@ -4730,11 +4774,12 @@ class Page(Document):
             for position, (el, kind) in enumerate(placeholders):
                 if position in assigned:
                     candidate, candidate_kind = candidates[assigned[position]]
-                    uml = self._decode_storage_plantumlcloud(candidate_kind, candidate)
+                    language, uml = self._decode_storage_diagram(candidate_kind, candidate)
                     if not uml:
-                        logger.warning(f"PlantUML diagram on {page_ref} could not be decoded")
+                        name = "Mermaid" if language == "mermaid" else "PlantUML"
+                        logger.warning(f"{name} diagram on {page_ref} could not be decoded")
                     ref = str(len(self._resolved_plantumlcloud))
-                    self._resolved_plantumlcloud.append(uml)
+                    self._resolved_plantumlcloud.append((language, uml))
                 elif kind == "classic":
                     reason = (
                         "could not be matched to a diagram in body.storage"
