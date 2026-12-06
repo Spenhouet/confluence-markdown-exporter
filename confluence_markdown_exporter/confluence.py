@@ -4776,7 +4776,8 @@ class Page(Document):
                     candidate, candidate_kind = candidates[assigned[position]]
                     language, uml = self._decode_storage_diagram(candidate_kind, candidate)
                     if not uml:
-                        logger.warning(f"Diagram on {page_ref} could not be decoded")
+                        name = "Mermaid" if language == "mermaid" else "PlantUML"
+                        logger.warning(f"{name} diagram on {page_ref} could not be decoded")
                     ref = str(len(self._resolved_plantumlcloud))
                     self._resolved_plantumlcloud.append((language, uml))
                 elif kind == "classic":
