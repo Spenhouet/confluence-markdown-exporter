@@ -397,10 +397,14 @@ class TestSdkUrl:
         )
         assert _get_jira_sdk_url(self.BASE_URL, auth) == "https://api.atlassian.com/ex/jira/abc-123"
 
-    def test_gateway_skipped_for_session_cookies(self) -> None:
+    def test_confluence_gateway_skipped_for_session_cookies(self) -> None:
         auth = ApiDetails(cloud_id="abc-123", session_cookies=SecretStr("a=b; c=d"))
         assert _get_confluence_sdk_url(self.BASE_URL, auth) == self.BASE_URL
-        assert _get_jira_sdk_url(self.BASE_URL, auth) == self.BASE_URL
+
+    def test_jira_gateway_kept_with_session_cookies(self) -> None:
+        """The Jira client does not use session cookies, so they do not affect routing."""
+        auth = ApiDetails(cloud_id="abc-123", session_cookies=SecretStr("a=b; c=d"))
+        assert _get_jira_sdk_url(self.BASE_URL, auth) == "https://api.atlassian.com/ex/jira/abc-123"
 
 
 class TestGetConfluenceInstance:

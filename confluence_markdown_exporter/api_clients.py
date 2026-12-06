@@ -91,11 +91,8 @@ def _get_confluence_sdk_url(base_url: str, auth: ApiDetails) -> str:
 
 
 def _get_jira_sdk_url(base_url: str, auth: ApiDetails) -> str:
-    """Return the SDK URL for Jira, using the API gateway when a Cloud ID is configured.
-
-    Session cookies are only valid on the instance itself, so the gateway is skipped for them.
-    """
-    if auth.cloud_id and not auth.session_cookies.get_secret_value():
+    """Return the SDK URL for Jira, using the API gateway when a Cloud ID is configured."""
+    if auth.cloud_id:
         return f"{_GATEWAY_PREFIX}/jira/{auth.cloud_id}"
     return base_url
 
