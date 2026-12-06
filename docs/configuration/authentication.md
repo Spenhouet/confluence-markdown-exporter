@@ -49,6 +49,12 @@ For Atlassian Cloud instances (`.atlassian.net`) this is fetched and stored **au
 
 - Default: `""`
 
+### auth.confluence.session_cookies
+
+Browser session cookies for the Confluence instance, as a `name=value; name2=value2` string copied from a logged-in browser session. Useful when API tokens are not allowed. When set, the cookies are used instead of the username, API token and PAT, and requests go to the instance URL directly, not through the API gateway, because the gateway does not accept session cookies.
+
+- Default: `""`
+
 ## Jira
 
 ### auth.jira.url

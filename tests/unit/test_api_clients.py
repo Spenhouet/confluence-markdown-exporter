@@ -12,6 +12,8 @@ from pydantic import SecretStr
 from confluence_markdown_exporter.api_clients import ApiClientFactory
 from confluence_markdown_exporter.api_clients import AuthNotConfiguredError
 from confluence_markdown_exporter.api_clients import ConfluenceRef
+from confluence_markdown_exporter.api_clients import _get_confluence_sdk_url
+from confluence_markdown_exporter.api_clients import _get_jira_sdk_url
 from confluence_markdown_exporter.api_clients import decode_tiny_link_page_id
 from confluence_markdown_exporter.api_clients import get_confluence_instance
 from confluence_markdown_exporter.api_clients import parse_confluence_path
@@ -380,6 +382,29 @@ class TestApiClientFactory:
 
         with pytest.raises(ConnectionError, match="Jira connection failed"):
             factory.create_jira(SAMPLE_CONFLUENCE_URL, sample_api_details)
+
+
+class TestSdkUrl:
+    """Test cases for the gateway selection of the SDK URL helpers."""
+
+    BASE_URL = "https://example.atlassian.net"
+
+    def test_gateway_used_with_cloud_id(self) -> None:
+        auth = ApiDetails(cloud_id="abc-123")
+        assert (
+            _get_confluence_sdk_url(self.BASE_URL, auth)
+            == "https://api.atlassian.com/ex/confluence/abc-123"
+        )
+        assert _get_jira_sdk_url(self.BASE_URL, auth) == "https://api.atlassian.com/ex/jira/abc-123"
+
+    def test_confluence_gateway_skipped_for_session_cookies(self) -> None:
+        auth = ApiDetails(cloud_id="abc-123", session_cookies=SecretStr("a=b; c=d"))
+        assert _get_confluence_sdk_url(self.BASE_URL, auth) == self.BASE_URL
+
+    def test_jira_gateway_kept_with_session_cookies(self) -> None:
+        """The Jira client does not use session cookies, so they do not affect routing."""
+        auth = ApiDetails(cloud_id="abc-123", session_cookies=SecretStr("a=b; c=d"))
+        assert _get_jira_sdk_url(self.BASE_URL, auth) == "https://api.atlassian.com/ex/jira/abc-123"
 
 
 class TestGetConfluenceInstance:
