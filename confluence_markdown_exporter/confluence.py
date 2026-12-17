@@ -3493,7 +3493,11 @@ class Page(Document):
             if "@startuml" in text:
                 code_language = "plantuml"
 
-            return f"\n\n```{code_language}\n{text}\n```\n\n"
+            # Fence longer than any backtick run in the body, else a snippet that
+            # itself contains ``` (e.g. a README sample) closes the block early
+            longest_run = max((len(run) for run in re.findall(r"`+", text)), default=0)
+            fence = "`" * max(3, longest_run + 1)
+            return f"\n\n{fence}{code_language}\n{text}\n{fence}\n\n"
 
         def convert_sub(self, el: BeautifulSoup, text: str, parent_tags: list[str]) -> str:
             return f"<sub>{text}</sub>"
@@ -3960,13 +3964,24 @@ class Page(Document):
 
             lines = text.split("\n")
             result = []
-            in_fence = False
+            open_fence: tuple[str, int] | None = None  # (char, run length)
             for line in lines:
-                if _CODE_FENCE_RE.match(line):
-                    in_fence = not in_fence
-                    result.append(line)
-                    continue
-                if in_fence:
+                fence_match = _CODE_FENCE_RE.match(line)
+                if open_fence is None:
+                    if fence_match:
+                        run = fence_match.group(1)
+                        open_fence = (run[0], len(run))
+                        result.append(line)
+                        continue
+                else:
+                    # A shorter or info-carrying fence line inside the block is content
+                    if (
+                        fence_match
+                        and fence_match.group(1)[0] == open_fence[0]
+                        and len(fence_match.group(1)) >= open_fence[1]
+                        and not line[len(fence_match.group(1)) :].strip()
+                    ):
+                        open_fence = None
                     result.append(line)
                     continue
                 # Interleave non-code and inline-code parts; only process non-code
