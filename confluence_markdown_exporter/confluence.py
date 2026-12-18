@@ -635,6 +635,17 @@ def _has_child_pages(page_id: int, base_url: str) -> bool:
     return bool(isinstance(response, dict) and response.get("results"))
 
 
+def _render_export_path(template: str, variables: dict[str, str]) -> Path:
+    """Render a path template, dropping empty and "." segments.
+
+    An empty variable such as {ancestor_titles} can leave a leading "/" in the
+    rendered string, which would make the path absolute and escape output_path.
+    """
+    rendered = Template(template.replace("{", "${")).safe_substitute(variables)
+    segments = [part for part in rendered.split("/") if part not in ("", ".")]
+    return Path(*segments)
+
+
 def _page_path_template(page_id: int, base_url: str) -> str:
     """Pick export.page_path_if_parent for pages with children, else export.page_path."""
     parent_template = settings.export.page_path_if_parent
@@ -1014,8 +1025,7 @@ class Attachment(Document):
             owner_id = self.ancestors[-1].id
         if parent_template and owner_id and _has_child_pages(owner_id, self.base_url):
             template = parent_template
-        filepath_template = Template(template.replace("{", "${"))
-        return Path(filepath_template.safe_substitute(self._template_vars))
+        return _render_export_path(template, self._template_vars)
 
     @classmethod
     def from_json(
@@ -1278,8 +1288,7 @@ class Descendant(Document):
     @property
     def export_path(self) -> Path:
         template = _page_path_template(self.id, self.base_url)
-        filepath_template = Template(template.replace("{", "${"))
-        return Path(filepath_template.safe_substitute(self._template_vars))
+        return _render_export_path(template, self._template_vars)
 
     @classmethod
     def from_json(cls, data: JsonResponse, base_url: str) -> "Descendant":
@@ -1489,8 +1498,7 @@ class Page(Document):
     @property
     def export_path(self) -> Path:
         template = _page_path_template(self.id, self.base_url)
-        filepath_template = Template(template.replace("{", "${"))
-        return Path(filepath_template.safe_substitute(self._template_vars))
+        return _render_export_path(template, self._template_vars)
 
     @property
     def html(self) -> str:
