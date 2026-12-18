@@ -102,3 +102,38 @@ class TestNonInteractiveAuthFailure:
         menu.assert_called_once_with(
             "auth.confluence", new_instance_url="https://example.atlassian.net"
         )
+
+
+class TestSummaryExitCode:
+    """The summary must signal failed pages or attachments via the exit code."""
+
+    def test_success_does_not_exit(self) -> None:
+        from confluence_markdown_exporter.main import _print_summary
+        from confluence_markdown_exporter.utils.rich_console import reset_stats
+
+        stats = reset_stats(total=2)
+        stats.inc_exported()
+        stats.inc_skipped()
+        _print_summary()
+
+    def test_failed_page_exits_non_zero(self) -> None:
+        from confluence_markdown_exporter.main import _print_summary
+        from confluence_markdown_exporter.utils.rich_console import reset_stats
+
+        stats = reset_stats(total=2)
+        stats.inc_exported()
+        stats.inc_failed()
+        with pytest.raises(typer.Exit) as exc:
+            _print_summary()
+        assert exc.value.exit_code == 1
+
+    def test_failed_attachment_exits_non_zero(self) -> None:
+        from confluence_markdown_exporter.main import _print_summary
+        from confluence_markdown_exporter.utils.rich_console import reset_stats
+
+        stats = reset_stats(total=1)
+        stats.inc_exported()
+        stats.inc_attachments_failed()
+        with pytest.raises(typer.Exit) as exc:
+            _print_summary()
+        assert exc.value.exit_code == 1
