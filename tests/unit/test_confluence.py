@@ -205,6 +205,28 @@ def _make_page(
     )
 
 
+def test_export_path_is_relative_without_ancestors(monkeypatch: pytest.MonkeyPatch) -> None:
+    from confluence_markdown_exporter import confluence as confluence_module
+
+    export = confluence_module.settings.export
+    monkeypatch.setattr(export, "page_path", "{ancestor_titles}/{page_title}.md")
+    monkeypatch.setattr(export, "page_path_if_parent", None)
+    page = _make_page(body="", body_export="", attachments=[])
+    descendant = confluence_module.Descendant(
+        base_url=page.base_url,
+        title=page.title,
+        space=page.space,
+        ancestors=[],
+        version=page.version,
+        id=page.id,
+    )
+
+    assert not page.export_path.is_absolute()
+    assert page.export_path.as_posix() == "Test Page.md"
+    assert not descendant.export_path.is_absolute()
+    assert descendant.export_path.as_posix() == "Test Page.md"
+
+
 class TestAttachmentLinkConversion:
     """Plain Confluence download links should resolve to exported attachment paths."""
 
