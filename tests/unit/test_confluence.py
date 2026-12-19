@@ -3617,3 +3617,32 @@ class TestEmbedImages:
 
     def test_missing_file_falls_back_to_link(self, tmp_path: Path) -> None:
         assert self._convert(tmp_path, write_file=False) == "![](attachments/abc-guid-111.png)"
+
+
+class TestWarnDuplicateExportPaths:
+    @staticmethod
+    def _page(page_id: str, path: str) -> MagicMock:
+        page = MagicMock()
+        page.id = page_id
+        page.export_path = Path(path)
+        return page
+
+    def test_pages_sharing_an_export_path_are_warned_about(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        from confluence_markdown_exporter.confluence import _warn_duplicate_export_paths
+
+        pages = [self._page("1", "S/Home/Doc.md"), self._page("2", "S/Home/Doc.md")]
+        with caplog.at_level(logging.WARNING):
+            _warn_duplicate_export_paths(pages)
+        assert "Pages 1, 2 are all exported to S/Home/Doc.md" in caplog.text
+
+    def test_distinct_export_paths_are_not_warned_about(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        from confluence_markdown_exporter.confluence import _warn_duplicate_export_paths
+
+        pages = [self._page("1", "S/Home/A.md"), self._page("2", "S/Home/B.md")]
+        with caplog.at_level(logging.WARNING):
+            _warn_duplicate_export_paths(pages)
+        assert not caplog.records
