@@ -266,7 +266,13 @@ class ApiClientFactory:
             )
 
         try:
-            instance.get_all_spaces(limit=1)
+            try:
+                instance.get_all_spaces(limit=1)
+            except requests.HTTPError as e:
+                # Some Confluence Cloud sites removed the v1 space list (HTTP 410)
+                if getattr(e.response, "status_code", None) != requests.codes.gone:
+                    raise
+                instance.get("api/v2/spaces", params={"limit": 1})
         except Exception as e:
             msg = f"Confluence connection failed: {e}"
             raise ConnectionError(msg) from e
