@@ -1364,7 +1364,10 @@ def _without_homepage(ancestors: list["Ancestor"], space: Space) -> list["Ancest
 
     Pages outside the homepage tree (a second root page in the space) keep
     their whole chain, so they still nest under their own root in the export.
+    With `export.ancestors_include_homepage` the chain is kept as it is.
     """
+    if settings.export.ancestors_include_homepage:
+        return ancestors
     if ancestors and (space.homepage is None or ancestors[0].id == space.homepage):
         return ancestors[1:]
     return ancestors

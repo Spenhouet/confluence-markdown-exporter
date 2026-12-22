@@ -404,6 +404,15 @@ class ExportConfig(BaseModel):
             "such as additional root pages. A warning is logged when pages are skipped."
         ),
     )
+    ancestors_include_homepage: bool = Field(
+        default=False,
+        title="Ancestors Include Homepage",
+        description=(
+            "Whether the space homepage is kept in the ancestors of a page "
+            "({ancestor_ids}, {ancestor_titles} and breadcrumbs). By default it is dropped, "
+            "because {homepage_title} covers it."
+        ),
+    )
     database_export: Literal["table", "placeholder", "none"] = Field(
         default="table",
         title="Database Export",

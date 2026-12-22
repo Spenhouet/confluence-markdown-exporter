@@ -67,6 +67,13 @@ class TestHomepageAwareAncestors:
         d = Descendant.from_json(_page_json(11, "Leaf", [(10, "Other Root")]), BASE_URL)
         assert [a.title for a in d.ancestors] == ["Other Root"]
 
+    def test_homepage_kept_when_configured(self) -> None:
+        with patch(f"{MODULE}.settings.export.ancestors_include_homepage", new=True):
+            d = Descendant.from_json(
+                _page_json(3, "Child", [(100, "Home"), (2, "Parent")]), BASE_URL
+            )
+        assert [a.title for a in d.ancestors] == ["Home", "Parent"]
+
 
 class TestSpacePages:
     @staticmethod
