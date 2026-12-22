@@ -114,3 +114,20 @@ class TestTemplatePlaceholderEscaping:
         # Not a valid autolink (contains whitespace) — treat as placeholder
         result = converter._escape_template_placeholders("<https://x y>")
         assert result == "\\<https://x y\\>"
+
+    def test_pre_with_fence_inside_stays_one_code_block(self, converter: Page.Converter) -> None:
+        # A code macro holding a README sample that itself contains ``` fences
+        html = (
+            "<pre>run:\n```sh\nmake &lt;TARGET&gt;\n```\ndone &lt;TOPIC&gt;</pre>"
+            "<p>Use &lt;medical device&gt;.</p>"
+        )
+        result = converter._escape_template_placeholders(converter.convert(html)).strip()
+        assert result == (
+            "````\nrun:\n```sh\nmake <TARGET>\n```\ndone <TOPIC>\n````\n\n"
+            "Use \\<medical device\\>."
+        )
+
+    def test_shorter_fence_inside_longer_fence_is_content(self, converter: Page.Converter) -> None:
+        text = "````\n```\n<TOPIC>\n```\n<TOPIC>\n````\nafter <TOPIC>"
+        result = converter._escape_template_placeholders(text)
+        assert result == "````\n```\n<TOPIC>\n```\n<TOPIC>\n````\nafter \\<TOPIC\\>"
