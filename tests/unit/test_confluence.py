@@ -3646,3 +3646,13 @@ class TestWarnDuplicateExportPaths:
         with caplog.at_level(logging.WARNING):
             _warn_duplicate_export_paths(pages)
         assert not caplog.records
+
+    def test_same_page_listed_twice_is_not_warned_about(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        from confluence_markdown_exporter.confluence import _warn_duplicate_export_paths
+
+        pages = [self._page("1", "S/Home/A.md"), self._page("1", "S/Home/A.md")]
+        with caplog.at_level(logging.WARNING):
+            _warn_duplicate_export_paths(pages)
+        assert not caplog.records

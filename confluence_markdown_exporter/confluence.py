@@ -5563,8 +5563,10 @@ def _warn_duplicate_export_paths(pages: list["Page | Descendant"]) -> None:
     ids_by_path: dict[Path, list[str]] = {}
     for page in pages:
         export_path = getattr(page, "export_path", None)
-        if export_path is not None:
-            ids_by_path.setdefault(export_path, []).append(str(page.id))
+        page_ids = ids_by_path.setdefault(export_path, []) if export_path is not None else None
+        # The same page can be listed twice, e.g. when its URL is passed twice
+        if page_ids is not None and str(page.id) not in page_ids:
+            page_ids.append(str(page.id))
     for export_path, page_ids in ids_by_path.items():
         if len(page_ids) > 1:
             logger.warning(
