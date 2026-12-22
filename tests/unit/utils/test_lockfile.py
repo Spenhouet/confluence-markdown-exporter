@@ -173,6 +173,58 @@ class TestLockfileManagerInit:
             assert LockfileManager._lock.orgs == {}
 
 
+class TestConfluenceLockLoad:
+    """A damaged lockfile must start fresh instead of crashing the export."""
+
+    @pytest.mark.parametrize(
+        "content",
+        [
+            "[]",
+            '"just a string"',
+            "null",
+            "42",
+            '{"lockfile_version": null}',
+            '{"lockfile_version": [2]}',
+            '{"lockfile_version": 2,',  # truncated JSON
+        ],
+    )
+    def test_damaged_lockfile_starts_fresh(self, content: str) -> None:
+        """Valid JSON with the wrong shape is discarded like unparsable JSON."""
+        with tempfile.TemporaryDirectory() as tmp:
+            lockfile_path = Path(tmp) / LOCKFILE_FILENAME
+            lockfile_path.write_text(content, encoding="utf-8")
+
+            lock = ConfluenceLock.load(lockfile_path)
+
+            assert lock.orgs == {}
+
+    def test_non_utf8_lockfile_starts_fresh(self) -> None:
+        """A lockfile that is not UTF-8 text is discarded."""
+        with tempfile.TemporaryDirectory() as tmp:
+            lockfile_path = Path(tmp) / LOCKFILE_FILENAME
+            lockfile_path.write_bytes(b"\xff\xfe{}")
+
+            assert ConfluenceLock.load(lockfile_path).orgs == {}
+
+    def test_lockfile_path_is_directory_starts_fresh(self) -> None:
+        """An unreadable lockfile path (here: a directory) is discarded."""
+        with tempfile.TemporaryDirectory() as tmp:
+            lockfile_path = Path(tmp) / LOCKFILE_FILENAME
+            lockfile_path.mkdir()
+
+            assert ConfluenceLock.load(lockfile_path).orgs == {}
+
+    def test_string_version_does_not_crash(self) -> None:
+        """A hand-edited string version is coerced instead of crashing."""
+        with tempfile.TemporaryDirectory() as tmp:
+            lockfile_path = Path(tmp) / LOCKFILE_FILENAME
+            lockfile_path.write_text(
+                json.dumps({"lockfile_version": "2", "orgs": {}}), encoding="utf-8"
+            )
+
+            assert ConfluenceLock.load(lockfile_path).lockfile_version == 2
+
+
 class TestFullExportKeepsLockfile:
     """With skip_unchanged disabled the lockfile is still loaded, but pages are not skipped."""
 
