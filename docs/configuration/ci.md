@@ -53,3 +53,4 @@ This is useful for using different log levels for different environments or for 
 - Use a dedicated config file via [`CME_CONFIG_PATH`](./index.md#custom-config-file-location) so CI runs don't share state with developer machines.
 - Provide credentials via secrets and set them with `cme config set` at the start of the run, or use ENV var overrides for non-auth options.
 - Pin the version using the version-specific installer URL; see [Installation](../installation.md#pinning-a-specific-version).
+- Export commands exit with code `1` when any page or attachment failed to export, so a pipeline step fails instead of reporting success.

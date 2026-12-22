@@ -175,11 +175,15 @@ def _print_summary() -> None:
 
     grid.add_row("Output", str(output_path))
 
-    if stats.failed:
+    if stats.failed or stats.attachments_failed:
         title = "[warning]Export finished with errors[/warning]"
     else:
         title = "[success]Export complete[/success]"
     console.print(Panel(grid, title=title, expand=False))
+
+    # Let scripts and cron jobs detect partial failures without parsing the output.
+    if stats.failed or stats.attachments_failed:
+        raise typer.Exit(code=1)
 
 
 @app.command(
