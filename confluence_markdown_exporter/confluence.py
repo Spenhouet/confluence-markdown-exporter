@@ -5671,6 +5671,27 @@ def _export_page_worker(page: "Page | Descendant", stats: ExportStats | None = N
         stats.inc_exported()
 
 
+def _warn_duplicate_export_paths(pages: list["Page | Descendant"]) -> None:
+    """Warn when several pages of a run resolve to the same export path.
+
+    The page exported last overwrites the earlier files, so without a warning the
+    export silently ends up with fewer files than pages.
+    """
+    ids_by_path: dict[Path, list[str]] = {}
+    for page in pages:
+        export_path = getattr(page, "export_path", None)
+        page_ids = ids_by_path.setdefault(export_path, []) if export_path is not None else None
+        # The same page can be listed twice, e.g. when its URL is passed twice
+        if page_ids is not None and str(page.id) not in page_ids:
+            page_ids.append(str(page.id))
+    for export_path, page_ids in ids_by_path.items():
+        if len(page_ids) > 1:
+            logger.warning(
+                f"Pages {', '.join(page_ids)} are all exported to {export_path}; only one of "
+                "them will be kept. Add {page_id} to export.page_path to keep them apart."
+            )
+
+
 def export_pages(pages: list["Page | Descendant"]) -> None:  # noqa: C901, PLR0912
     """Export a list of Confluence pages to Markdown.
 
@@ -5683,6 +5704,7 @@ def export_pages(pages: list["Page | Descendant"]) -> None:  # noqa: C901, PLR09
     """
     # Mark all pages as seen so cleanup skips API checks for unchanged pages
     LockfileManager.mark_seen([p.id for p in pages])
+    _warn_duplicate_export_paths(pages)
     for p in pages:
         PageTitleRegistry.register(int(p.id), p.title, getattr(p, "export_path", None))
         if getattr(p, "type", "") == "database":
