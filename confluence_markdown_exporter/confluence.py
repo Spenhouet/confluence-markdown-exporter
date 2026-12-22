@@ -241,6 +241,30 @@ def _require_dict(response: object, context: str) -> JsonResponse:
     raise ValueError(msg)
 
 
+def _base_url_authority(parsed: urllib.parse.ParseResult) -> str | None:
+    """Return the ``host[:port]`` authority for a base URL, or None if invalid.
+
+    IPv6 literals keep their brackets (``urlparse`` strips them from
+    ``hostname``), and only the default port for the URL's own scheme is
+    dropped: ``http://host:443`` and ``https://host:80`` point at a
+    different endpoint than the scheme default and must keep their port.
+    An out-of-range or non-numeric port makes ``parsed.port`` raise
+    ``ValueError``; that is reported as None so callers can apply their
+    own invalid-URL handling.
+    """
+    try:
+        port = parsed.port
+    except ValueError:
+        return None
+    host = parsed.hostname or ""
+    if ":" in host:
+        host = f"[{host}]"
+    default_port = {"http": 80, "https": 443}.get(parsed.scheme)
+    if port is not None and port != default_port:
+        return f"{host}:{port}"
+    return host
+
+
 def _extract_base_url(url: str) -> str:
     """Extract the base URL from a Confluence or Jira URL.
 
@@ -255,7 +279,8 @@ def _extract_base_url(url: str) -> str:
     so the SDK client hits the correct REST endpoints.
     """
     parsed = urllib.parse.urlparse(url)
-    if parsed.scheme is None or parsed.hostname is None:
+    authority = _base_url_authority(parsed)
+    if not parsed.scheme or not parsed.hostname or authority is None:
         msg = (
             "Invalid URL: a scheme (http:// or https://) and hostname are required. "
             "Expected format: 'https://<hostname>[:port]/...'."
@@ -284,9 +309,7 @@ def _extract_base_url(url: str) -> str:
             break
         context_parts.append(segment)
 
-    base = f"{parsed.scheme}://{parsed.hostname}"
-    if parsed.port and parsed.port not in (80, 443):
-        base = f"{parsed.scheme}://{parsed.hostname}:{parsed.port}"
+    base = f"{parsed.scheme}://{authority}"
     if context_parts:
         base = f"{base}/{'/'.join(context_parts)}"
     return normalize_instance_url(base)
@@ -463,7 +486,8 @@ def _extract_jira_base_url(url: str) -> str | None:
     Returns ``None`` when *url* is not an absolute URL.
     """
     parsed = urllib.parse.urlparse(url)
-    if not parsed.scheme or not parsed.hostname:
+    authority = _base_url_authority(parsed)
+    if not parsed.scheme or not parsed.hostname or authority is None:
         return None
 
     if gateway := parse_gateway_url(url):
@@ -476,9 +500,7 @@ def _extract_jira_base_url(url: str) -> str | None:
             break
         context_parts.append(segment)
 
-    base = f"{parsed.scheme}://{parsed.hostname}"
-    if parsed.port and parsed.port not in (80, 443):
-        base = f"{parsed.scheme}://{parsed.hostname}:{parsed.port}"
+    base = f"{parsed.scheme}://{authority}"
     if context_parts:
         base = f"{base}/{'/'.join(context_parts)}"
     return normalize_instance_url(base)

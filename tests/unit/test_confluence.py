@@ -27,6 +27,8 @@ from confluence_markdown_exporter.confluence import Page
 from confluence_markdown_exporter.confluence import Space
 from confluence_markdown_exporter.confluence import User
 from confluence_markdown_exporter.confluence import Version
+from confluence_markdown_exporter.confluence import _extract_base_url
+from confluence_markdown_exporter.confluence import _extract_jira_base_url
 from confluence_markdown_exporter.confluence import _has_child_pages
 from confluence_markdown_exporter.confluence import _page_id_by_title
 from confluence_markdown_exporter.utils.lockfile import AttachmentEntry
@@ -3656,3 +3658,69 @@ class TestWarnDuplicateExportPaths:
         with caplog.at_level(logging.WARNING):
             _warn_duplicate_export_paths(pages)
         assert not caplog.records
+
+
+class TestExtractBaseUrl:
+    """Base URL extraction must keep IPv6 brackets and non-default ports."""
+
+    @pytest.mark.parametrize(
+        ("url", "expected"),
+        [
+            ("https://wiki.example.com/spaces/KEY", "https://wiki.example.com"),
+            (
+                "https://wiki.example.com/confluence/spaces/KEY",
+                "https://wiki.example.com/confluence",
+            ),
+            ("https://wiki.example.com:8443/spaces/KEY", "https://wiki.example.com:8443"),
+            # Only the scheme's own default port is dropped.
+            ("https://wiki.example.com:443/spaces/KEY", "https://wiki.example.com"),
+            ("http://wiki.example.com:80/spaces/KEY", "http://wiki.example.com"),
+            ("http://wiki.example.com:443/spaces/KEY", "http://wiki.example.com:443"),
+            ("https://wiki.example.com:80/spaces/KEY", "https://wiki.example.com:80"),
+            # IPv6 literals keep their brackets.
+            (
+                "https://[2001:db8::1]:8443/confluence/spaces/KEY",
+                "https://[2001:db8::1]:8443/confluence",
+            ),
+            ("https://[::1]/spaces/KEY", "https://[::1]"),
+        ],
+    )
+    def test_extract_base_url(self, url: str, expected: str) -> None:
+        assert _extract_base_url(url) == expected
+
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "//wiki.example.com/spaces/KEY",
+            "wiki.example.com/spaces/KEY",
+            "https://wiki.example.com:99999/spaces/KEY",
+            "https://wiki.example.com:abc/spaces/KEY",
+        ],
+    )
+    def test_extract_base_url_rejects_invalid(self, url: str) -> None:
+        with pytest.raises(ValueError, match="Invalid URL"):
+            _extract_base_url(url)
+
+    @pytest.mark.parametrize(
+        ("url", "expected"),
+        [
+            ("https://jira.example.com/jira/browse/ABC-1", "https://jira.example.com/jira"),
+            (
+                "https://[2001:db8::1]:8443/jira/browse/ABC-1",
+                "https://[2001:db8::1]:8443/jira",
+            ),
+            ("http://jira.example.com:443/browse/ABC-1", "http://jira.example.com:443"),
+        ],
+    )
+    def test_extract_jira_base_url(self, url: str, expected: str) -> None:
+        assert _extract_jira_base_url(url) == expected
+
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "//jira.example.com/browse/ABC-1",
+            "https://jira.example.com:99999/browse/ABC-1",
+        ],
+    )
+    def test_extract_jira_base_url_rejects_invalid(self, url: str) -> None:
+        assert _extract_jira_base_url(url) is None
