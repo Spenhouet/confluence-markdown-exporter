@@ -462,6 +462,27 @@ Limit space exports (`spaces`, `orgs`) to the space homepage and its descendants
 - Default: `True`
 - ENV Var: `CME_EXPORT__ONLY_HOMEPAGE_DESCENDANTS`
 
+### export.ancestors_include_homepage
+
+Keep the space homepage in the ancestors of a page. By default the homepage is dropped from `{ancestor_ids}`, `{ancestor_titles}` and the breadcrumbs, because `{homepage_title}` and `{homepage_id}` cover it. Set to `true` to nest every page under a directory named after the homepage, with the homepage itself inside that directory:
+
+```
+export.ancestors_include_homepage = true
+export.page_path                  = {ancestor_titles}/{page_title}.md
+export.page_path_if_parent        = {ancestor_titles}/{page_title}/index.md
+```
+
+```
+└── Homepage
+    ├── index.md
+    └── PageA
+        ├── index.md
+        └── PageB.md
+```
+
+- Default: `False`
+- ENV Var: `CME_EXPORT__ANCESTORS_INCLUDE_HOMEPAGE`
+
 ### export.database_export
 
 How Confluence Cloud databases are exported.

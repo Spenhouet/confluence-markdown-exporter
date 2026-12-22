@@ -179,6 +179,7 @@ def test_content_tree_uses_descendant_details_without_refetching_pages(
     ancestor_gate: int | None,
     expected_link: str,
 ) -> None:
+    mock_settings.export.ancestors_include_homepage = False
     space = Space(base_url=BASE_URL, key=space_key, name=space_key, description="", homepage=None)
     with patch("confluence_markdown_exporter.confluence.Space.from_key", return_value=space):
         descendant = Descendant.from_json(

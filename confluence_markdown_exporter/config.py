@@ -29,6 +29,7 @@ _CONFIG_KEYS_EPILOG = (
     "| `export.cleanup_stale` | Delete local files for removed pages |\n\n"
     "| `export.page_path` | File path template for exported pages |\n\n"
     "| `export.only_homepage_descendants` | Space exports skip pages outside homepage tree |\n\n"
+    "| `export.ancestors_include_homepage` | Keep the space homepage in page ancestors |\n\n"
     "| `export.database_export` | Cloud database export: `table`, `placeholder`, `none` |\n\n"
     "| `export.database_formats` | Formats for database objects: `markdown`, `csv`, `json` |\n\n"
     "| `export.database_resolve_depth` | Depth to resolve database references (default: 2) |\n\n"
