@@ -304,6 +304,46 @@ class TestApiClientFactory:
         assert "ca_bundle" not in mock_confluence_sdk.call_args.kwargs
 
     @patch("confluence_markdown_exporter.api_clients.ConfluenceApiSdk")
+    def test_create_confluence_fails_when_answered_as_anonymous(
+        self, mock_confluence_sdk: MagicMock, sample_api_details: ApiDetails
+    ) -> None:
+        """An invalid token that Server/DC silently treats as anonymous is an error."""
+        mock_instance = MagicMock()
+        mock_instance.get.return_value = {"type": "anonymous"}
+        mock_confluence_sdk.return_value = mock_instance
+
+        factory = ApiClientFactory(AtlassianSdkConnectionConfig())
+
+        with pytest.raises(ConnectionError, match="anonymous user"):
+            factory.create_confluence(SAMPLE_CONFLUENCE_URL, sample_api_details)
+        mock_instance.get.assert_called_once_with("rest/api/user/current")
+
+    @patch("confluence_markdown_exporter.api_clients.ConfluenceApiSdk")
+    def test_create_confluence_accepts_known_user(
+        self, mock_confluence_sdk: MagicMock, sample_api_details: ApiDetails
+    ) -> None:
+        mock_instance = MagicMock()
+        mock_instance.get.return_value = {"type": "known", "username": "me"}
+        mock_confluence_sdk.return_value = mock_instance
+
+        factory = ApiClientFactory(AtlassianSdkConnectionConfig())
+
+        assert factory.create_confluence(SAMPLE_CONFLUENCE_URL, sample_api_details) is mock_instance
+
+    @patch("confluence_markdown_exporter.api_clients.ConfluenceApiSdk")
+    def test_create_confluence_skips_user_check_without_credentials(
+        self, mock_confluence_sdk: MagicMock
+    ) -> None:
+        mock_instance = MagicMock()
+        mock_instance.get.return_value = {"type": "anonymous"}
+        mock_confluence_sdk.return_value = mock_instance
+
+        factory = ApiClientFactory(AtlassianSdkConnectionConfig())
+
+        assert factory.create_confluence(SAMPLE_CONFLUENCE_URL, ApiDetails()) is mock_instance
+        mock_instance.get.assert_not_called()
+
+    @patch("confluence_markdown_exporter.api_clients.ConfluenceApiSdk")
     def test_create_confluence_connection_failure(
         self, mock_confluence_sdk: MagicMock, sample_api_details: ApiDetails
     ) -> None:

@@ -276,7 +276,35 @@ class ApiClientFactory:
         except Exception as e:
             msg = f"Confluence connection failed: {e}"
             raise ConnectionError(msg) from e
+        self._check_not_anonymous(instance, auth)
         return instance
+
+    @staticmethod
+    def _check_not_anonymous(instance: ConfluenceApiSdk, auth: ApiDetails) -> None:
+        """Fail when Confluence runs the requests as an anonymous user despite credentials.
+
+        Server/DC instances with anonymous access do not reject an invalid or expired
+        token, they answer as an anonymous user. Restricted pages then look deleted, and
+        `export.cleanup_stale` would remove their local files.
+        """
+        has_credentials = any(
+            secret.get_secret_value() for secret in (auth.api_token, auth.pat, auth.session_cookies)
+        )
+        if not has_credentials:
+            return
+        try:
+            user = instance.get("rest/api/user/current")
+        except Exception:  # noqa: BLE001
+            # The check is a safeguard. If the endpoint is not available, carry on.
+            logger.debug("Could not read the current Confluence user", exc_info=True)
+            return
+        if isinstance(user, dict) and user.get("type") == "anonymous":
+            msg = (
+                "Confluence connection failed: the configured credentials were not accepted "
+                "and Confluence answered as an anonymous user. Check that the token or session "
+                "cookies are valid and not expired."
+            )
+            raise ConnectionError(msg)
 
     def create_jira(self, url: str, auth: ApiDetails) -> JiraApiSdk:
         try:
