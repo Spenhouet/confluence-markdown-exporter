@@ -655,6 +655,61 @@ def _safe_urlparse(url: str) -> urllib.parse.ParseResult | None:
         return None
 
 
+def _render_path_template(template: str, template_vars: dict[str, str]) -> Path:
+    """Render a path template, dropping empty segments.
+
+    An empty variable such as `{ancestor_titles}` of a top-level page would otherwise
+    leave a leading or double slash, and a leading slash makes the path absolute, so
+    joining it with the output path would discard the output path.
+    """
+    rendered = Template(template.replace("{", "${")).safe_substitute(template_vars)
+    return Path(*[part for part in rendered.split("/") if part not in ("", ".")])
+
+
+_V2_SPACE_LIST = "api/v2/spaces?status=current&limit=250&description-format=plain"
+
+
+def _is_gone(error: Exception) -> bool:
+    """Whether *error* is HTTP 410, which Confluence Cloud returns for removed v1 endpoints."""
+    return getattr(getattr(error, "response", None), "status_code", None) == requests.codes.gone
+
+
+def _get_content_by_id(content_id: int, base_url: str, expand: str) -> JsonResponse:
+    """Fetch a page or other content by id, with the v1 content shape.
+
+    Some Confluence Cloud sites have removed `rest/api/content/{id}` (HTTP 410). The
+    CQL search returns the same content shape, so it is used there instead.
+    """
+    client = get_thread_confluence(base_url)
+    try:
+        return _require_dict(
+            client.get_page_by_id(content_id, expand=expand), f"content id={content_id}"
+        )
+    except HTTPError as e:
+        if not _is_gone(e):
+            raise
+    response = _require_dict(
+        client.get("rest/api/content/search", params={"cql": f"id={content_id}", "expand": expand}),
+        f"content id={content_id}",
+    )
+    results = response.get("results") or []
+    if not results:
+        msg = f"Content id={content_id} was not found at {base_url}"
+        raise ApiNotFoundError(msg)
+    return cast("JsonResponse", results[0])
+
+
+def _space_json_from_v2(data: JsonResponse) -> JsonResponse:
+    """Map a v2 space to the v1 shape that `Space.from_json` reads."""
+    return {
+        "key": data.get("key", ""),
+        "name": data.get("name", ""),
+        "type": data.get("type", ""),
+        "description": data.get("description") or {},
+        "homepage": {"id": data.get("homepageId")},
+    }
+
+
 @functools.lru_cache(maxsize=10000)
 def _link_target(page_id: int, base_url: str) -> "Descendant | None":
     """Fetch just enough of a linked page to build a link to it.
@@ -664,7 +719,7 @@ def _link_target(page_id: int, base_url: str) -> "Descendant | None":
     cannot be read.
     """
     try:
-        data = get_thread_confluence(base_url).get_page_by_id(page_id, expand="ancestors,version")
+        data = _get_content_by_id(page_id, base_url, expand="ancestors,version")
     except Exception:  # noqa: BLE001
         logger.debug("Could not fetch linked page id=%s", page_id, exc_info=True)
         return None
@@ -710,10 +765,22 @@ class Organization(BaseModel):
         spaces: list[JsonResponse] = []
         start = 0
         while True:
-            page = cast(
-                "JsonResponse",
-                confluence.get_all_spaces(start=start, space_status="current", expand="homepage"),
-            )
+            try:
+                page = cast(
+                    "JsonResponse",
+                    confluence.get_all_spaces(
+                        start=start, space_status="current", expand="homepage"
+                    ),
+                )
+            except HTTPError as e:
+                if not _is_gone(e):
+                    raise
+                # v1 space list removed on this Cloud site: read the v2 list instead
+                spaces = [
+                    _space_json_from_v2(space)
+                    for space in fetch_v2_paginated(confluence, _V2_SPACE_LIST)
+                ]
+                break
             results = page.get("results", [])
             if not results:
                 break
@@ -806,13 +873,24 @@ class Space(BaseModel):
     @classmethod
     @functools.lru_cache(maxsize=100)
     def from_key(cls, space_key: str, base_url: str) -> "Space":
-        return cls.from_json(
-            cast(
-                "JsonResponse",
-                get_thread_confluence(base_url).get_space(space_key, expand="homepage"),
-            ),
-            base_url,
+        client = get_thread_confluence(base_url)
+        try:
+            return cls.from_json(
+                cast("JsonResponse", client.get_space(space_key, expand="homepage")), base_url
+            )
+        except HTTPError as e:
+            if not _is_gone(e):
+                raise
+        # v1 `space/{key}` removed on this Cloud site (HTTP 410): read the v2 space instead
+        response = _require_dict(
+            client.get("api/v2/spaces", params={"keys": space_key, "description-format": "plain"}),
+            f"space key={space_key}",
         )
+        results = response.get("results") or []
+        if not results:
+            msg = f"Space {space_key!r} was not found at {base_url}"
+            raise ApiNotFoundError(msg)
+        return cls.from_json(_space_json_from_v2(results[0]), base_url)
 
     @classmethod
     def from_url(cls, space_url: str) -> "Space":
@@ -867,10 +945,19 @@ class Folder(BaseModel):
     @classmethod
     @functools.lru_cache(maxsize=100)
     def from_id(cls, folder_id: int, base_url: str) -> "Folder":
-        data = _require_dict(
-            get_thread_confluence(base_url).get(f"rest/api/content/{folder_id}"),
-            f"folder id={folder_id}",
-        )
+        client = get_thread_confluence(base_url)
+        try:
+            data = _require_dict(
+                client.get(f"rest/api/content/{folder_id}"), f"folder id={folder_id}"
+            )
+        except HTTPError as e:
+            if not _is_gone(e):
+                raise
+            # v1 `content/{id}` removed on this Cloud site (HTTP 410)
+            data = _require_dict(
+                client.get(f"api/v2/folders/{folder_id}"), f"folder id={folder_id}"
+            )
+            data.setdefault("type", "folder")
         if data.get("type") != "folder":
             msg = f"Content {folder_id} is a {data.get('type')!r}, not a folder."
             raise ValueError(msg)
@@ -1014,8 +1101,7 @@ class Attachment(Document):
             owner_id = self.ancestors[-1].id
         if parent_template and owner_id and _has_child_pages(owner_id, self.base_url):
             template = parent_template
-        filepath_template = Template(template.replace("{", "${"))
-        return Path(filepath_template.safe_substitute(self._template_vars))
+        return _render_path_template(template, self._template_vars)
 
     @classmethod
     def from_json(
@@ -1055,11 +1141,26 @@ class Attachment(Document):
 
     @classmethod
     def from_page_id(cls, page_id: int, base_url: str, page_title: str = "") -> list["Attachment"]:
-        attachments = []
+        try:
+            results = cls._list_page_attachments(page_id, base_url)
+        except HTTPError as e:
+            if not _is_gone(e):
+                raise
+            # v1 attachment list removed on this Cloud site (HTTP 410)
+            results = _search_attachments(page_id, base_url)
+        attachments = [
+            cls.from_json(att, base_url, page_id=str(page_id), page_title=page_title)
+            for att in results
+        ]
+        logger.debug("Found %d attachment(s) for page id=%s", len(attachments), page_id)
+        return attachments
+
+    @staticmethod
+    def _list_page_attachments(page_id: int, base_url: str) -> list[JsonResponse]:
+        results: list[JsonResponse] = []
         start = 0
         paging_limit = 50
         size = paging_limit  # Initialize to limit to enter the loop
-
         while size >= paging_limit:
             response = cast(
                 "JsonResponse",
@@ -1070,19 +1171,10 @@ class Attachment(Document):
                     expand="container.ancestors,version",
                 ),
             )
-
-            attachments.extend(
-                [
-                    cls.from_json(att, base_url, page_id=str(page_id), page_title=page_title)
-                    for att in response.get("results", [])
-                ]
-            )
-
+            results.extend(response.get("results", []))
             size = response.get("size", 0)
             start += size
-
-        logger.debug("Found %d attachment(s) for page id=%s", len(attachments), page_id)
-        return attachments
+        return results
 
     def export(self, *, force: bool = False) -> None:
         stats = get_stats()
@@ -1154,10 +1246,25 @@ class Ancestor(Document):
 
 def _search_pages(cql: str, base_url: str) -> list["Descendant"]:
     """Return every page matching *cql*, following pagination."""
+    return [
+        Descendant.from_json(result, base_url)
+        for result in _search_content(cql, base_url, "ancestors,version")
+    ]
+
+
+def _search_attachments(page_id: int, base_url: str) -> list[JsonResponse]:
+    """Return the attachments of a page through the CQL search, in the v1 attachment shape."""
+    return _search_content(
+        f"type=attachment AND container={page_id}", base_url, "container.ancestors,version"
+    )
+
+
+def _search_content(cql: str, base_url: str, expand: str) -> list[JsonResponse]:
+    """Return every content item matching *cql*, following pagination."""
     url = "rest/api/content/search"
     params = {
         "cql": cql,
-        "expand": "ancestors,version",
+        "expand": expand,
         "limit": 250,
     }
     results = []
@@ -1185,7 +1292,7 @@ def _search_pages(cql: str, base_url: str) -> list["Descendant"]:
         response = get(next_path)
         results.extend(response.get("results", []))
         next_path = response.get("_links", {}).get("next")
-    return [Descendant.from_json(result, base_url) for result in results]
+    return results
 
 
 _PageT = TypeVar("_PageT", bound="Page | Descendant")
@@ -1278,8 +1385,7 @@ class Descendant(Document):
     @property
     def export_path(self) -> Path:
         template = _page_path_template(self.id, self.base_url)
-        filepath_template = Template(template.replace("{", "${"))
-        return Path(filepath_template.safe_substitute(self._template_vars))
+        return _render_path_template(template, self._template_vars)
 
     @classmethod
     def from_json(cls, data: JsonResponse, base_url: str) -> "Descendant":
@@ -1489,8 +1595,7 @@ class Page(Document):
     @property
     def export_path(self) -> Path:
         template = _page_path_template(self.id, self.base_url)
-        filepath_template = Template(template.replace("{", "${"))
-        return Path(filepath_template.safe_substitute(self._template_vars))
+        return _render_path_template(template, self._template_vars)
 
     @property
     def html(self) -> str:
@@ -2624,16 +2729,7 @@ class Page(Document):
             "metadata.properties,ancestors,version,history,history.createdBy"
         )
         try:
-            return cls.from_json(
-                _require_dict(
-                    get_thread_confluence(base_url).get_page_by_id(
-                        page_id,
-                        expand=expand,
-                    ),
-                    f"page id={page_id} at {base_url}",
-                ),
-                base_url,
-            )
+            return cls.from_json(_get_content_by_id(page_id, base_url, expand), base_url)
         except (ApiError, HTTPError):
             logger.warning("Could not access page id=%s — treating as inaccessible", page_id)
             return cls(
@@ -5563,6 +5659,12 @@ def _export_page_worker(page: "Page | Descendant", stats: ExportStats | None = N
         stats: Optional stats tracker to update on completion.
     """
     _page = Page.from_id(page.id, page.base_url)
+    if _page.title == "Page not accessible":
+        # Page.export skips it and nothing is written, so it must not count as exported
+        # or be recorded in the lockfile
+        if stats is not None:
+            stats.inc_failed()
+        return
     attachment_entries = _page.export()
     LockfileManager.record_page(_page, attachment_entries)
     if stats is not None:
