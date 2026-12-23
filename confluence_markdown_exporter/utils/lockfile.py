@@ -100,15 +100,25 @@ class ConfluenceLock(BaseModel):
             try:
                 content = lockfile_path.read_text(encoding="utf-8")
                 data = json.loads(content)
-                if data.get("lockfile_version", 1) < LOCKFILE_VERSION:
+                if not isinstance(data, dict):
+                    logger.warning(
+                        "Lock file does not contain a JSON object: %s. Starting fresh.",
+                        lockfile_path,
+                    )
+                    return cls()
+                version = data.get("lockfile_version", 1)
+                # Only compare an integer version: a hand-edited "2" or null
+                # must not crash here. model_validate either coerces such a
+                # version or raises ValidationError, which starts fresh.
+                if isinstance(version, int) and version < LOCKFILE_VERSION:
                     logger.info(
                         "Lock file format is outdated (v%s → v%s). Starting fresh.",
-                        data.get("lockfile_version", 1),
+                        version,
                         LOCKFILE_VERSION,
                     )
                     return cls()
                 return cls.model_validate(data)
-            except (ValidationError, json.JSONDecodeError):
+            except (ValidationError, json.JSONDecodeError, UnicodeDecodeError):
                 logger.warning("Failed to parse lock file: %s. Starting fresh.", lockfile_path)
         return cls()
 
