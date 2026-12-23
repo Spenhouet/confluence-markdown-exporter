@@ -2233,7 +2233,9 @@ class Page(Document):
             body += f"<table><thead><tr>{th_cells}</tr></thead><tbody>{tr_rows}</tbody></table>"
         else:
             normalized_rows = [[normalize_table_cell_text(cell) for cell in row] for row in rows]
-            body += tabulate(normalized_rows, headers=headers, tablefmt="pipe")
+            body += tabulate(
+                normalized_rows, headers=headers, tablefmt="pipe", disable_numparse=True
+            )
 
         title = f"# {self.title}\n\n" if settings.export.include_document_title else ""
         save_file(

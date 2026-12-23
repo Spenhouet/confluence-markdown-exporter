@@ -2,6 +2,7 @@
 
 from typing import Any
 
+import pytest
 from bs4 import BeautifulSoup
 
 from confluence_markdown_exporter.utils.table_converter import TableConverter
@@ -276,6 +277,19 @@ class TestTableConverter:
         result = converter.convert(html)
         assert "  " in result
         assert "| H1   | H2   |" in result
+
+    @pytest.mark.parametrize("mode", ["aligned", "mixed", "compact"])
+    def test_numeric_cell_text_is_preserved(self, mode: str) -> None:
+        """Column alignment must not round decimals or change identifiers."""
+        html = (
+            "<table><tr><th>ID</th><th>Value</th></tr>"
+            "<tr><td>00123</td><td>1.23456789</td></tr>"
+            "<tr><td>00456</td><td>2.5000</td></tr></table>"
+        )
+        result = TableConverter(table_column_width=mode).convert(html)
+        assert "00123" in result
+        assert "1.23456789" in result
+        assert "2.5000" in result
 
     def test_table_column_width_compact(self) -> None:
         """Test that compact mode never pads with spaces."""

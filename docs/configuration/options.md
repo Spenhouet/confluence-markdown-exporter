@@ -211,6 +211,7 @@ With `html`, links in tables use relative paths even when [`export.page_href`](#
 ### export.table_column_width
 
 Controls the visual alignment and space padding of Markdown table columns.
+All three modes treat cell values as text, so values such as `1.23456789` and `2.5000` keep their original precision and trailing zeros.
 
 | Value | Behaviour |
 | ----- | --------- |
