@@ -225,6 +225,35 @@ class TestDatabaseExporting:
 
     @patch(f"{MODULE}.settings")
     @patch(f"{MODULE}.get_thread_confluence")
+    def test_export_markdown_table_keeps_number_text(
+        self, mock_client_factory: MagicMock, mock_settings: MagicMock, tmp_path: Path
+    ) -> None:
+        mock_settings.export.output_path = tmp_path
+        mock_settings.export.database_export = "table"
+        mock_settings.export.database_formats = ["markdown"]
+        mock_settings.export.table_format = "markdown"
+        mock_settings.export.include_document_title = True
+        mock_settings.export.page_path = "{space_key}/{page_title}.md"
+        mock_settings.export.page_path_if_parent = None
+
+        fields = [{"id": "count", "name": "Count", "type": "number"}]
+        entries = [
+            {"id": str(i), "values": {"count": {"type": "number", "value": value}}}
+            for i, value in enumerate(["1.23456789", "2.5000"])
+        ]
+        client = MagicMock()
+        client.url = f"{BASE_URL}/wiki"
+        client.get.side_effect = lambda path: {"results": fields if "fields" in path else entries}
+        mock_client_factory.return_value = client
+
+        _make_database_page().export()
+
+        content = (tmp_path / "DEV" / "Project Tasks.md").read_text(encoding="utf-8")
+        assert "1.23456789" in content
+        assert "2.5000" in content
+
+    @patch(f"{MODULE}.settings")
+    @patch(f"{MODULE}.get_thread_confluence")
     def test_export_html_table(
         self, mock_client_factory: MagicMock, mock_settings: MagicMock, tmp_path: Path
     ) -> None:
