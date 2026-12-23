@@ -62,14 +62,34 @@ def to_markdown_table(
     return "\n".join(lines)
 
 
+# The HTML standard caps colspan at 1000 and rowspan at 65534; browsers clamp
+# larger values instead of honouring them. Without the same clamp, a single
+# malformed cell (colspan="200000", rowspan="200000" colspan="10") makes pad
+# materialise hundreds of thousands of grid positions or millions of rowspan
+# reservations that no row will ever read, hanging or OOM-killing the export.
+_MAX_COLSPAN = 1000
+_MAX_ROWSPAN = 65534
+
+# HTML "rules for parsing integers": skip leading whitespace, take an optional
+# sign, then a run of digits; anything after the digits is ignored, so
+# start="3." and colspan="2x" mean 3 and 2, as they do in a browser. A value
+# with no digits at all is a parse error and falls back to the default.
+_HTML_INT = re.compile(r"^\s*([+-]?\d+)")
+
+
+def _parse_html_int(value: object, default: int) -> int:
+    match = _HTML_INT.match(str(value))
+    try:
+        return int(match.group(1)) if match else default
+    except ValueError:  # Python refuses to convert more than 4300 digits
+        return default
+
+
 def _get_int_attr(cell: Tag, attr: str, default: str = "1") -> int:
     val = cell.get(attr, default)
     if isinstance(val, list):
         val = val[0] if val else default
-    try:
-        return int(str(val))
-    except (ValueError, TypeError):
-        return int(default)
+    return _parse_html_int(val, int(default))
 
 
 def pad(rows: list[list[Tag]]) -> list[list[Tag]]:
@@ -100,8 +120,11 @@ def pad(rows: list[list[Tag]]) -> list[list[Tag]]:
             # HTML4, dropped in HTML5) or a negative value would otherwise erase it.
             # rowspan="0" validly means "to the end of the row group"; treating it as a
             # single row is a pragmatic simplification, not a spec-accurate reading.
-            rs = max(_get_int_attr(cell, "rowspan", "1"), 1)
-            cs = max(_get_int_attr(cell, "colspan", "1"), 1)
+            # Reservations past the last row are never read back, so a rowspan
+            # reaching beyond the table only wastes time and memory building
+            # them; clamping to the remaining rows changes nothing rendered.
+            rs = min(max(_get_int_attr(cell, "rowspan", "1"), 1), len(rows) - r)
+            cs = min(max(_get_int_attr(cell, "colspan", "1"), 1), _MAX_COLSPAN)
             # Repeat the cell across the columns it spans in this row.
             cur.extend([cell] * cs)
             # Reserve the positions it spans in the following rows.
@@ -144,9 +167,14 @@ def _render_cell_html(markdown: str) -> str:
 def _span_attrs(cell: Tag) -> str:
     """Return the rowspan and colspan attributes of *cell* that merge cells."""
     attrs = ""
-    for name in ("rowspan", "colspan"):
-        if cell.has_attr(name) and _get_int_attr(cell, name) != 1:
-            attrs += f' {name}="{html.escape(str(_get_int_attr(cell, name)))}"'
+    for name, limit in (("rowspan", _MAX_ROWSPAN), ("colspan", _MAX_COLSPAN)):
+        if cell.has_attr(name):
+            raw = _get_int_attr(cell, name)
+            # rowspan="0" is valid HTML (span to the end of the row group) and
+            # browsers honour it in the HTML output, so keep it as written.
+            value = raw if name == "rowspan" and raw == 0 else min(max(raw, 1), limit)
+            if value != 1:
+                attrs += f' {name}="{html.escape(str(value))}"'
     return attrs
 
 
@@ -346,7 +374,7 @@ class TableConverter(MarkdownConverter):
             lines = text.splitlines()
             if not lines:
                 return ""
-            start = int(el.get("start") or 1)
+            start = _parse_html_int(el.get("start") or 1, 1)
             numbered = [
                 f"{start + i}. {item}".rstrip() if item.strip() else str(start + i)
                 for i, item in enumerate(lines)

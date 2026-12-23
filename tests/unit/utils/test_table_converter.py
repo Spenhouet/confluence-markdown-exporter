@@ -6,6 +6,7 @@ import pytest
 from bs4 import BeautifulSoup
 
 from confluence_markdown_exporter.utils.table_converter import TableConverter
+from confluence_markdown_exporter.utils.table_converter import pad
 
 
 class _CountingTableConverter(TableConverter):
@@ -494,3 +495,64 @@ class TestMergedCells:
         # convert_table performs itself; markdownify's own tree descent converts every
         # cell once more, which is pre-existing behaviour and out of scope here.
         assert len(ids) == 6
+
+
+class TestMalformedNumericAttributes:
+    """Numeric attributes come from page HTML and cannot be trusted.
+
+    An unparsable ol start used to crash the whole conversion with ValueError,
+    and an oversized colspan/rowspan made pad materialise grid positions and
+    reservations far beyond the size of the table.
+    """
+
+    @staticmethod
+    def _convert(html: str) -> list[str]:
+        converter = TableConverter(table_column_width="compact")
+        return [line for line in converter.convert(html).splitlines() if line.startswith("|")]
+
+    @pytest.mark.parametrize("start", ["abc", "9" * 5000])
+    def test_ol_start_unparsable_falls_back_to_one(self, start: str) -> None:
+        html = (
+            "<table><tr><th>H</th></tr>"
+            f'<tr><td><ol start="{start}"><li>one</li><li>two</li></ol></td></tr></table>'
+        )
+        assert "1. one" in self._convert(html)[2]
+        assert "2. two" in self._convert(html)[2]
+
+    def test_ol_start_with_trailing_junk_uses_leading_integer(self) -> None:
+        """Browsers parse start="3." as 3 (HTML integer parsing rules)."""
+        html = (
+            "<table><tr><th>H</th></tr>"
+            '<tr><td><ol start="3."><li>one</li><li>two</li></ol></td></tr></table>'
+        )
+        assert "3. one" in self._convert(html)[2]
+        assert "4. two" in self._convert(html)[2]
+
+    @staticmethod
+    def _pad(html: str) -> list[list[str]]:
+        soup = BeautifulSoup(html, "html.parser")
+        rows = [list(tr.find_all(["td", "th"], recursive=False)) for tr in soup.find_all("tr")]
+        return [[cell.get_text() for cell in row] for row in pad(rows)]  # type: ignore[arg-type]
+
+    def test_oversized_colspan_is_clamped_to_html_limit(self) -> None:
+        html = '<table><tr><td colspan="200000">A</td><td>B</td></tr></table>'
+        assert self._pad(html) == [["A"] * 1000 + ["B"]]
+
+    def test_oversized_rowspan_is_clamped_to_table(self) -> None:
+        """Reservations past the last row are never read; building them is pure waste."""
+        html = """
+        <table>
+            <tr><td rowspan="200000" colspan="10">A</td><td>b</td></tr>
+            <tr><td>c</td></tr>
+        </table>
+        """
+        assert self._pad(html) == [["A"] * 10 + ["b"], ["A"] * 10 + ["c"]]
+
+    def test_span_with_trailing_junk_uses_leading_integer(self) -> None:
+        html = """
+        <table>
+            <tr><th>H1</th><th>H2</th></tr>
+            <tr><td colspan="2x">A</td></tr>
+        </table>
+        """
+        assert self._convert(html)[2] == "| A | A |"
