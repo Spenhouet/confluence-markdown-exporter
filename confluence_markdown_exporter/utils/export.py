@@ -103,7 +103,7 @@ def sanitize_filename(filename: str) -> str:
     # trailing-character and reserved-name checks below, so truncating a
     # long name cannot reintroduce a trailing space/dot or a reserved
     # Windows name (e.g. "CONSOLE" truncated to "CON").
-    limit = max(export_options.filename_length, 0)
+    limit = export_options.filename_length
     sanitized = sanitized[:limit]
 
     # Trim spaces and dots from the end

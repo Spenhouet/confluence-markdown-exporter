@@ -721,6 +721,7 @@ class ExportConfig(BaseModel):
     )
     filename_length: int = Field(
         default=255,
+        ge=1,
         title="Filename Length",
         description="Maximum length of the filename.",
     )

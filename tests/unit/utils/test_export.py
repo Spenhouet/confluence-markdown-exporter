@@ -6,7 +6,9 @@ from unittest.mock import MagicMock
 from unittest.mock import patch
 
 import pytest
+from pydantic import ValidationError
 
+from confluence_markdown_exporter.utils.app_data_store import ExportConfig
 from confluence_markdown_exporter.utils.export import escape_character_class
 from confluence_markdown_exporter.utils.export import github_heading_slug
 from confluence_markdown_exporter.utils.export import parse_encode_setting
@@ -224,6 +226,12 @@ class TestSanitizeFilename:
         result = sanitize_filename(filename)
         assert result == expected
         assert len(result) <= limit
+
+    @pytest.mark.parametrize("length", [0, -1])
+    def test_filename_length_must_be_positive(self, length: int) -> None:
+        """Without any characters all pages would be exported to the same file."""
+        with pytest.raises(ValidationError):
+            ExportConfig(filename_length=length)
 
     @patch("confluence_markdown_exporter.utils.export.export_options")
     def test_reserved_escape_stays_within_length_limit(
