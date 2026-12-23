@@ -159,9 +159,11 @@ def github_heading_slug(text: str) -> str:
     so that generated TOC links resolve correctly in GitHub-rendered Markdown.
     """
     text = text.lower().strip()
-    text = re.sub(r"[^\w\s-]", "", text)  # drop punctuation; keep letters, digits, spaces, hyphens
-    text = re.sub(r"[\s_]+", "-", text)   # whitespace/underscores → hyphens
-    return re.sub(r"-{2,}", "-", text)    # collapse runs of hyphens (e.g. "- word" → "-word")
+    # Drop punctuation; keep letters, digits, underscores, spaces, hyphens.
+    text = re.sub(r"[^\w\s-]", "", text)
+    # Each space becomes its own hyphen and hyphens are not collapsed:
+    # "Config_File & Setup" anchors as "config_file--setup" on GitHub.
+    return re.sub(r"\s", "-", text)
 
 
 def escape_character_class(s: str) -> str:

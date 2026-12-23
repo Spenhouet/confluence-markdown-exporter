@@ -337,8 +337,8 @@ class TestGithubHeadingSlug:
     """Test cases for github_heading_slug function."""
 
     def test_leading_hyphen_preserved(self) -> None:
-        """Heading starting with hyphen keeps it — the reported bug."""
-        assert github_heading_slug("- Final State") == "-final-state"
+        """Confluence anchor starting with hyphen keeps it — the reported bug."""
+        assert github_heading_slug("-Final-State") == "-final-state"
 
     def test_plain_heading(self) -> None:
         assert github_heading_slug("Final State") == "final-state"
@@ -349,11 +349,22 @@ class TestGithubHeadingSlug:
     def test_special_chars_removed(self) -> None:
         assert github_heading_slug("Hello, World!") == "hello-world"
 
-    def test_multiple_spaces_collapsed(self) -> None:
-        assert github_heading_slug("Hello  World") == "hello-world"
+    def test_multiple_spaces_each_become_hyphen(self) -> None:
+        # github-slugger replaces each space individually and does not
+        # collapse the resulting hyphens.
+        assert github_heading_slug("Hello  World") == "hello--world"
+
+    def test_underscore_preserved(self) -> None:
+        # GitHub keeps underscores in heading anchors.
+        assert github_heading_slug("Config_File Setup") == "config_file-setup"
+
+    def test_ampersand_leaves_double_hyphen(self) -> None:
+        # The "&" is dropped but both surrounding spaces become hyphens,
+        # matching GitHub's anchor for "Config & Setup".
+        assert github_heading_slug("Config & Setup") == "config--setup"
 
     def test_trailing_hyphen(self) -> None:
-        assert github_heading_slug("Hello -") == "hello-"
+        assert github_heading_slug("Hello-") == "hello-"
 
     def test_empty_string(self) -> None:
         assert github_heading_slug("") == ""

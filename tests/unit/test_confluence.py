@@ -136,6 +136,12 @@ class TestAnchorLinkConversion:
         result = converter.convert(html).strip()
         assert result == "[setup steps](#2-setup-steps)"
 
+    def test_anchor_preserves_underscore_and_double_hyphen(self, converter: Page.Converter) -> None:
+        """Heading "Config_File & Setup" anchors as #config_file--setup on GitHub."""
+        html = '<a href="#Config_File-&amp;-Setup">config</a>'
+        result = converter.convert(html).strip()
+        assert result == "[config](#config_file--setup)"
+
     def test_wiki_anchor_uses_link_text(self, converter: Page.Converter) -> None:
         """Wiki links use link text for slug, not href."""
         from unittest.mock import patch
