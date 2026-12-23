@@ -96,10 +96,23 @@ def sanitize_filename(filename: str) -> str:
 
             sanitized = re.sub(encode_pattern, map_char, sanitized)
 
+    if export_options.filename_lowercase:
+        sanitized = sanitized.lower()
+
+    # Limit length to the specified number of characters before the
+    # trailing-character and reserved-name checks below, so truncating a
+    # long name cannot reintroduce a trailing space/dot or a reserved
+    # Windows name (e.g. "CONSOLE" truncated to "CON").
+    limit = max(export_options.filename_length, 0)
+    sanitized = sanitized[:limit]
+
     # Trim spaces and dots from the end
     sanitized = sanitized.rstrip(" .")
 
-    # Reserved Windows names (case-insensitive)
+    # Reserved Windows names (case-insensitive). Windows reserves the
+    # segment before the first dot, with any extension, so the escape
+    # underscore belongs right after that segment ("CON_.txt", not
+    # "CON.txt_").
     reserved = {
         "CON",
         "PRN",
@@ -109,15 +122,16 @@ def sanitize_filename(filename: str) -> str:
         *(f"LPT{i}" for i in range(1, 10)),
     }
 
-    name = Path(sanitized).stem.upper()
-    if name in reserved:
-        sanitized = f"{sanitized}_"
+    first, dot, rest = sanitized.partition(".")
+    if first.upper() in reserved:
+        if len(first) >= limit:
+            # No room for the full name plus "_": shorten the name itself
+            # rather than exceeding the limit or staying reserved.
+            sanitized = f"{first[: limit - 1]}_" if limit >= 2 else sanitized[:limit]
+        else:
+            sanitized = f"{first}_{dot}{rest}"[:limit].rstrip(" .")
 
-    if export_options.filename_lowercase:
-        sanitized = sanitized.lower()
-
-    # Limit length to specificed number of characters
-    return sanitized[: export_options.filename_length]
+    return sanitized
 
 
 def sanitize_key(s: str, connector: str = "_") -> str:
