@@ -137,3 +137,80 @@ class TestSummaryExitCode:
         with pytest.raises(typer.Exit) as exc:
             _print_summary()
         assert exc.value.exit_code == 1
+
+
+class TestPagesInaccessiblePage:
+    """`cme pages` must fail on a page it cannot read, like the tree export does.
+
+    Page.from_url returns a "Page not accessible" placeholder when the page
+    answers 403/404. Recording that placeholder in the lockfile replaces the
+    page's real entry, so cleanup deletes the last good export as a moved
+    page's old path while the summary still reports it as exported.
+    """
+
+    @staticmethod
+    def _page(page_id: int, title: str) -> object:
+        from unittest.mock import MagicMock
+
+        page = MagicMock()
+        page.id = page_id
+        page.title = title
+        page.base_url = "https://example.atlassian.net"
+        page.export.return_value = []
+        return page
+
+    def _run_pages(self, fetched: list) -> tuple:
+        from unittest.mock import patch
+
+        from confluence_markdown_exporter.main import pages
+        from confluence_markdown_exporter.utils.rich_console import get_stats
+
+        urls = [f"https://example.atlassian.net/pages/{p.id}" for p in fetched]
+        with (
+            patch("confluence_markdown_exporter.main._init_logging"),
+            patch("confluence_markdown_exporter.main.LockfileManager") as lockfile,
+            patch(
+                "confluence_markdown_exporter.confluence.Page.from_url",
+                side_effect=fetched,
+            ),
+            patch("confluence_markdown_exporter.confluence.sync_removed_pages"),
+        ):
+            lockfile.should_export.return_value = True
+            try:
+                pages(urls)
+                exit_code = 0
+            except typer.Exit as exc:
+                exit_code = exc.exit_code
+        return get_stats(), lockfile, exit_code
+
+    def test_inaccessible_page_counts_as_failed_and_is_not_recorded(self) -> None:
+        inaccessible = self._page(123, "Page not accessible")
+
+        stats, lockfile, exit_code = self._run_pages([inaccessible])
+
+        assert exit_code == 1
+        assert (stats.exported, stats.failed) == (0, 1)
+        inaccessible.export.assert_not_called()
+        lockfile.record_page.assert_not_called()
+        lockfile.should_export.assert_not_called()
+
+    def test_inaccessible_page_keeps_its_known_title(self) -> None:
+        from confluence_markdown_exporter.utils.page_registry import PageTitleRegistry
+
+        PageTitleRegistry.reset()
+        PageTitleRegistry.register(123, "Runbook")
+
+        self._run_pages([self._page(123, "Page not accessible")])
+
+        assert PageTitleRegistry.get(123) == "Runbook"
+
+    def test_accessible_pages_still_export_alongside_inaccessible(self) -> None:
+        inaccessible = self._page(123, "Page not accessible")
+        accessible = self._page(456, "Runbook")
+
+        stats, lockfile, exit_code = self._run_pages([inaccessible, accessible])
+
+        assert exit_code == 1
+        assert (stats.exported, stats.failed) == (1, 1)
+        accessible.export.assert_called_once_with()
+        lockfile.record_page.assert_called_once_with(accessible, [])

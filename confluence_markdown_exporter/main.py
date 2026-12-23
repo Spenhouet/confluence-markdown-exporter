@@ -229,11 +229,21 @@ def pages(
         for page_url in page_urls:
             with console.status(f"[dim]Fetching [highlight]{page_url}[/highlight]…[/dim]"):
                 page = Page.from_url(page_url)
-            PageTitleRegistry.register(int(page.id), page.title)
+            # Keep the title from the lockfile for links to a page that can't be read
+            if page.title != "Page not accessible":
+                PageTitleRegistry.register(int(page.id), page.title)
             fetched_pages.append(page)
 
         for page in fetched_pages:
             LockfileManager.mark_seen([page.id])
+            if page.title == "Page not accessible":
+                # Same check as _export_page_worker: nothing is written, so the page
+                # must count as failed and stay out of the lockfile. Recording the
+                # placeholder would replace the page's real entry and cleanup would
+                # delete its last export as a moved page's old path.
+                stats.inc_failed()
+                exported_urls.add(page.base_url)
+                continue
             if not LockfileManager.should_export(page):
                 stats.inc_skipped()
                 exported_urls.add(page.base_url)
