@@ -206,13 +206,17 @@ class TestConfluenceLockLoad:
 
             assert ConfluenceLock.load(lockfile_path).orgs == {}
 
-    def test_lockfile_path_is_directory_starts_fresh(self) -> None:
-        """An unreadable lockfile path (here: a directory) is discarded."""
+    def test_unreadable_lockfile_raises(self) -> None:
+        """A lockfile that cannot be read may be intact, so it must not be discarded."""
         with tempfile.TemporaryDirectory() as tmp:
             lockfile_path = Path(tmp) / LOCKFILE_FILENAME
-            lockfile_path.mkdir()
+            lockfile_path.write_text("{}", encoding="utf-8")
 
-            assert ConfluenceLock.load(lockfile_path).orgs == {}
+            with (
+                patch.object(Path, "read_text", side_effect=PermissionError),
+                pytest.raises(PermissionError),
+            ):
+                ConfluenceLock.load(lockfile_path)
 
     def test_string_version_does_not_crash(self) -> None:
         """A hand-edited string version is coerced instead of crashing."""

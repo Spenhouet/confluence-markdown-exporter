@@ -110,11 +110,7 @@ class ConfluenceLock(BaseModel):
                 # Only compare an integer version: a hand-edited "2" or null
                 # must not crash here. model_validate either coerces such a
                 # version or raises ValidationError, which starts fresh.
-                if (
-                    isinstance(version, int)
-                    and not isinstance(version, bool)
-                    and version < LOCKFILE_VERSION
-                ):
+                if isinstance(version, int) and version < LOCKFILE_VERSION:
                     logger.info(
                         "Lock file format is outdated (v%s → v%s). Starting fresh.",
                         version,
@@ -122,7 +118,7 @@ class ConfluenceLock(BaseModel):
                     )
                     return cls()
                 return cls.model_validate(data)
-            except (ValidationError, json.JSONDecodeError, OSError, UnicodeDecodeError):
+            except (ValidationError, json.JSONDecodeError, UnicodeDecodeError):
                 logger.warning("Failed to parse lock file: %s. Starting fresh.", lockfile_path)
         return cls()
 
