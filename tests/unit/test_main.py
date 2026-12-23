@@ -194,6 +194,16 @@ class TestPagesInaccessiblePage:
         lockfile.record_page.assert_not_called()
         lockfile.should_export.assert_not_called()
 
+    def test_inaccessible_page_keeps_its_known_title(self) -> None:
+        from confluence_markdown_exporter.utils.page_registry import PageTitleRegistry
+
+        PageTitleRegistry.reset()
+        PageTitleRegistry.register(123, "Runbook")
+
+        self._run_pages([self._page(123, "Page not accessible")])
+
+        assert PageTitleRegistry.get(123) == "Runbook"
+
     def test_accessible_pages_still_export_alongside_inaccessible(self) -> None:
         inaccessible = self._page(123, "Page not accessible")
         accessible = self._page(456, "Runbook")

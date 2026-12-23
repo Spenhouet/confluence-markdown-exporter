@@ -229,7 +229,9 @@ def pages(
         for page_url in page_urls:
             with console.status(f"[dim]Fetching [highlight]{page_url}[/highlight]…[/dim]"):
                 page = Page.from_url(page_url)
-            PageTitleRegistry.register(int(page.id), page.title)
+            # Keep the title from the lockfile for links to a page that can't be read
+            if page.title != "Page not accessible":
+                PageTitleRegistry.register(int(page.id), page.title)
             fetched_pages.append(page)
 
         for page in fetched_pages:
