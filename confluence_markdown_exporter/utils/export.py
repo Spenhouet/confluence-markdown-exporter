@@ -127,7 +127,7 @@ def sanitize_filename(filename: str) -> str:
         if len(first) >= limit:
             # No room for the full name plus "_": shorten the name itself
             # rather than exceeding the limit or staying reserved.
-            sanitized = f"{first[: limit - 1]}_" if limit >= 2 else sanitized[:limit]
+            sanitized = f"{first[: limit - 1]}_" if limit > 1 else sanitized[:limit]
         else:
             sanitized = f"{first}_{dot}{rest}"[:limit].rstrip(" .")
 
