@@ -2424,6 +2424,7 @@ class Page(Document):
 
     def _fetch_comment_replies(self, comment_id: str) -> list[dict]:
         client = get_thread_confluence(self.base_url)
+        results: list[dict] = []
         try:
             resp = cast(
                 "dict",
@@ -2432,9 +2433,18 @@ class Page(Document):
                     params={"expand": "body.view,history.createdBy", "limit": 50},
                 ),
             )
-            return resp.get("results", [])
+            results.extend(resp.get("results", []))
+            # Follow pagination like the inline/footer comment fetches:
+            # without this, threads with more than 50 replies silently
+            # lose every reply past the first page.
+            next_path = resp.get("_links", {}).get("next")
+            while next_path:
+                resp = cast("dict", client.get(next_path))
+                results.extend(resp.get("results", []))
+                next_path = resp.get("_links", {}).get("next")
         except Exception:  # noqa: BLE001
-            return []
+            logger.warning("Failed to fetch replies for comment id=%s", comment_id)
+        return results
 
     def export_comments_sidecar(self) -> None:
         mode = settings.export.comments_export
