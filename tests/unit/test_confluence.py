@@ -1944,6 +1944,60 @@ class TestPageCommentsSidecarBody:
         ids = [c["id"] for c in results]
         assert ids == ["open1", "open2"]
 
+    def test_fetch_comment_replies_follows_pagination(self) -> None:
+        """Threads with more than one page of replies must not lose the rest.
+
+        The inline/footer comment fetches already follow ``_links.next``;
+        replies were capped at the first ``limit=50`` page.
+        """
+        page = MockPage()
+        page.base_url = "https://example.atlassian.net"
+
+        client = MagicMock()
+        client.get.side_effect = [
+            {
+                "results": [{"id": "r1"}, {"id": "r2"}],
+                "_links": {"next": "/rest/api/content/c1/child/comment?start=50&limit=50"},
+            },
+            {"results": [{"id": "r3"}], "_links": {}},
+        ]
+
+        with patch(
+            "confluence_markdown_exporter.confluence.get_thread_confluence",
+            return_value=client,
+        ):
+            results = Page._fetch_comment_replies(page, "c1")
+
+        assert [r["id"] for r in results] == ["r1", "r2", "r3"]
+        assert client.get.call_count == 2
+        assert client.get.call_args_list[1].args[0].endswith("start=50&limit=50")
+
+    def test_fetch_comment_replies_keeps_pages_before_a_failure(self) -> None:
+        """Keep replies already fetched when a later page fails.
+
+        Matches the inline/footer comment fetches instead of dropping
+        the whole thread.
+        """
+        page = MockPage()
+        page.base_url = "https://example.atlassian.net"
+
+        client = MagicMock()
+        client.get.side_effect = [
+            {
+                "results": [{"id": "r1"}],
+                "_links": {"next": "/rest/api/content/c1/child/comment?start=50&limit=50"},
+            },
+            RuntimeError("boom"),
+        ]
+
+        with patch(
+            "confluence_markdown_exporter.confluence.get_thread_confluence",
+            return_value=client,
+        ):
+            results = Page._fetch_comment_replies(page, "c1")
+
+        assert [r["id"] for r in results] == ["r1"]
+
 
 class TestCommentExcerptTruncation:
     """Test clean truncation of comment excerpt headings (Issue #301)."""
