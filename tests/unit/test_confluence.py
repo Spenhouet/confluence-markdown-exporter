@@ -240,6 +240,26 @@ class TestAttachmentLinkConversion:
             "(attachments/f5a14888-2775-4394-b5a4-ac0ffc0c39f5.mp4)"
         )
 
+    def test_attachment_name_with_special_characters(self) -> None:
+        att = _make_attachment("88888", "file-guid", title="Q3 #1 (50%).png")
+        page = _make_page(body="", body_export="", attachments=[att])
+        html = (
+            '<p><a data-linked-resource-type="attachment" data-linked-resource-id="88888">x</a> '
+            '<img data-linked-resource-id="88888" src="/download/x.png"/></p>'
+        )
+
+        with patch("confluence_markdown_exporter.confluence.settings") as s:
+            s.export.attachment_href = "relative"
+            s.export.embed_images = False
+            s.export.image_captions = False
+            s.export.attachment_path = "attachments/{attachment_title}{attachment_extension}"
+            s.export.page_href = "relative"
+            s.export.page_path = "{page_title}.md"
+            result = Page.Converter(page).convert(html).strip()
+
+        path = "attachments/Q3%20%231%20(50%25).png"
+        assert result == f"[Q3 #1 (50%).png]({path}) ![]({path})"
+
 
 class TestJiraIssueConversion:
     """Jira macros should optionally include the current issue status."""
@@ -3170,6 +3190,26 @@ class TestConvertPageLinkAncestorGate:
         with self._gate_env(target, ancestor_of=None, page_href="wiki"):
             result = converter.convert_page_link(5)
         assert result == "[[Target Page]]"
+
+    @pytest.mark.parametrize(
+        ("page_href", "expected"),
+        [
+            ("relative", "[C# 100%](C%23%20100%25.md)"),
+            ("absolute", "[C# 100%](/TEST/C%23%20100%25.md)"),
+            ("wiki", "[[C# 100%]]"),
+        ],
+    )
+    def test_title_with_special_characters(
+        self, converter: Page.Converter, page_href: str, expected: str
+    ) -> None:
+        """``#`` and ``%`` in a file name must not be read as a fragment or an escape."""
+        converter.page.export_path = Path("TEST/Test Page.md")
+        target = self._target(page_id=5, ancestor_ids=[], title="C# 100%")
+        with self._gate_env(target, ancestor_of=None, page_href=page_href) as mock_settings:
+            mock_settings.export.page_path = "{space_key}/{page_title}.md"
+            mock_settings.export.page_path_if_parent = None
+            result = converter.convert_page_link(5)
+        assert result == expected
 
 class TestAppMacroNestedPagePropertiesReport:
     """Reports nested in third-party Connect app macros are recovered from body.export_view.

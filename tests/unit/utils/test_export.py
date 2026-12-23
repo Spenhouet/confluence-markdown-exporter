@@ -4,11 +4,14 @@ import tempfile
 from pathlib import Path
 from unittest.mock import MagicMock
 from unittest.mock import patch
+from urllib.parse import unquote
+from urllib.parse import urlsplit
 
 import pytest
 from pydantic import ValidationError
 
 from confluence_markdown_exporter.utils.app_data_store import ExportConfig
+from confluence_markdown_exporter.utils.export import encode_link_path
 from confluence_markdown_exporter.utils.export import escape_character_class
 from confluence_markdown_exporter.utils.export import github_heading_slug
 from confluence_markdown_exporter.utils.export import parse_encode_setting
@@ -275,6 +278,28 @@ class TestSanitizeFilename:
 
         result = sanitize_filename("test\x00\x08\x1fname")
         assert result == "testname"
+
+
+class TestEncodeLinkPath:
+    """Test cases for encode_link_path function."""
+
+    @pytest.mark.parametrize(
+        ("path", "expected"),
+        [
+            ("Guide.md", "Guide.md"),
+            ("My Guide.md", "My%20Guide.md"),
+            ("C# Guide.md", "C%23%20Guide.md"),
+            ("100% Coverage.md", "100%25%20Coverage.md"),
+            ("a%2Db.md", "a%252Db.md"),
+            ("Why?.md", "Why%3F.md"),
+            ("../Größe/日本語 (2).md", "../Größe/日本語%20(2).md"),
+        ],
+    )
+    def test_link_leads_back_to_the_path(self, path: str, expected: str) -> None:
+        """The link has no fragment or query and decodes to the path on disk."""
+        link = encode_link_path(path)
+        assert link == expected
+        assert unquote(urlsplit(link).path) == path
 
 
 class TestSanitizeKey:
