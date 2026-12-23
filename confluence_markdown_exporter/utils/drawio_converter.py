@@ -39,7 +39,7 @@ def extract_mermaid_data(xml_content: str) -> str | None:
     try:
         soup = BeautifulSoup(xml_content, "xml")
         # Search for UserObject tag (XML parser preserves case)
-        user_object = soup.find("UserObject")
+        user_object = soup.find("UserObject", attrs={"mermaidData": True})
         if user_object is None:
             return None
         try:
