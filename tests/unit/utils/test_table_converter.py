@@ -510,10 +510,11 @@ class TestMalformedNumericAttributes:
         converter = TableConverter(table_column_width="compact")
         return [line for line in converter.convert(html).splitlines() if line.startswith("|")]
 
-    def test_ol_start_unparsable_falls_back_to_one(self) -> None:
+    @pytest.mark.parametrize("start", ["abc", "9" * 5000])
+    def test_ol_start_unparsable_falls_back_to_one(self, start: str) -> None:
         html = (
             "<table><tr><th>H</th></tr>"
-            '<tr><td><ol start="abc"><li>one</li><li>two</li></ol></td></tr></table>'
+            f'<tr><td><ol start="{start}"><li>one</li><li>two</li></ol></td></tr></table>'
         )
         assert "1. one" in self._convert(html)[2]
         assert "2. two" in self._convert(html)[2]

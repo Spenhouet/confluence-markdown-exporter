@@ -79,7 +79,10 @@ _HTML_INT = re.compile(r"^\s*([+-]?\d+)")
 
 def _parse_html_int(value: object, default: int) -> int:
     match = _HTML_INT.match(str(value))
-    return int(match.group(1)) if match else default
+    try:
+        return int(match.group(1)) if match else default
+    except ValueError:  # Python refuses to convert more than 4300 digits
+        return default
 
 
 def _get_int_attr(cell: Tag, attr: str, default: str = "1") -> int:
