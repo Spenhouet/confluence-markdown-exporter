@@ -27,12 +27,20 @@ def _format_duration(delta: relativedelta) -> str:
     Returns:
         A formatted string like "2m 3s" or "45s".
     """
+    total = round(
+        delta.days * 86_400
+        + delta.hours * 3_600
+        + delta.minutes * 60
+        + delta.seconds
+        + delta.microseconds / 1_000_000
+    )
+    hours, remainder = divmod(total, 3_600)
+    minutes, seconds = divmod(remainder, 60)
     parts = []
-    if delta.hours:
-        parts.append(f"{delta.hours}h")
-    if delta.minutes:
-        parts.append(f"{delta.minutes}m")
-    seconds = delta.seconds + round(delta.microseconds / 1_000_000)
+    if hours:
+        parts.append(f"{hours}h")
+    if minutes:
+        parts.append(f"{minutes}m")
     if seconds or not parts:
         parts.append(f"{seconds}s")
     return " ".join(parts)

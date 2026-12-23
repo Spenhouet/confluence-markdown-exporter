@@ -6,7 +6,9 @@ from datetime import datetime
 from unittest.mock import patch
 
 import pytest
+from dateutil.relativedelta import relativedelta
 
+from confluence_markdown_exporter.utils.measure_time import _format_duration
 from confluence_markdown_exporter.utils.measure_time import measure
 from confluence_markdown_exporter.utils.measure_time import measure_time
 
@@ -122,3 +124,22 @@ class TestMeasureContextManager:
 
         with pytest.raises(CustomError), measure("Exception Test"):
             raise_error()
+
+
+class TestFormatDuration:
+    """Test cases for _format_duration."""
+
+    @pytest.mark.parametrize(
+        ("delta", "expected"),
+        [
+            (relativedelta(seconds=59, microseconds=600_000), "1m"),
+            (relativedelta(minutes=1, seconds=59, microseconds=600_000), "2m"),
+            (relativedelta(days=1, minutes=5), "24h 5m"),
+            (relativedelta(days=1), "24h"),
+            (relativedelta(hours=1, seconds=5), "1h 5s"),
+            (relativedelta(microseconds=100), "0s"),
+        ],
+    )
+    def test_format_duration(self, delta: relativedelta, expected: str) -> None:
+        """Rounded seconds carry into minutes and days are counted as hours."""
+        assert _format_duration(delta) == expected
