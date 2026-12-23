@@ -6,7 +6,9 @@ from unittest.mock import MagicMock
 from unittest.mock import patch
 
 import pytest
+from pydantic import ValidationError
 
+from confluence_markdown_exporter.utils.app_data_store import ExportConfig
 from confluence_markdown_exporter.utils.export import escape_character_class
 from confluence_markdown_exporter.utils.export import github_heading_slug
 from confluence_markdown_exporter.utils.export import parse_encode_setting
@@ -189,6 +191,60 @@ class TestSanitizeFilename:
         result = sanitize_filename(long_filename)
         assert len(result) == 10
         assert result == long_filename[:10]
+
+    @patch("confluence_markdown_exporter.utils.export.export_options")
+    @pytest.mark.parametrize("separator", [" ", "."])
+    def test_truncation_does_not_leave_trailing_space_or_dot(
+        self, mock_export_options: MagicMock, separator: str
+    ) -> None:
+        """Truncating a long name must not reintroduce a trailing space/dot."""
+        mock_export_options.filename_encoding = ""
+        mock_export_options.filename_length = 255
+        mock_export_options.filename_lowercase = False
+
+        result = sanitize_filename("a" * 254 + separator + "b")
+        assert result == "a" * 254
+
+    @patch("confluence_markdown_exporter.utils.export.export_options")
+    @pytest.mark.parametrize(
+        ("filename", "limit", "expected"),
+        [
+            ("CONSOLE", 3, "CO_"),
+            ("COM1", 4, "COM_"),
+            ("CON.txt", 255, "CON_.txt"),
+            ("con.tar.gz", 255, "con_.tar.gz"),
+        ],
+    )
+    def test_reserved_name_after_truncation(
+        self, mock_export_options: MagicMock, filename: str, limit: int, expected: str
+    ) -> None:
+        """Reserved Windows names are escaped even when truncation creates them."""
+        mock_export_options.filename_encoding = ""
+        mock_export_options.filename_length = limit
+        mock_export_options.filename_lowercase = False
+
+        result = sanitize_filename(filename)
+        assert result == expected
+        assert len(result) <= limit
+
+    @pytest.mark.parametrize("length", [0, -1])
+    def test_filename_length_must_be_positive(self, length: int) -> None:
+        """Without any characters all pages would be exported to the same file."""
+        with pytest.raises(ValidationError):
+            ExportConfig(filename_length=length)
+
+    @patch("confluence_markdown_exporter.utils.export.export_options")
+    def test_reserved_escape_stays_within_length_limit(
+        self, mock_export_options: MagicMock
+    ) -> None:
+        """Escaping a reserved name at the limit must not exceed the limit."""
+        mock_export_options.filename_encoding = ""
+        mock_export_options.filename_length = 255
+        mock_export_options.filename_lowercase = False
+
+        result = sanitize_filename("CON." + "x" * 251)
+        assert len(result) == 255
+        assert result.startswith("CON_.")
 
     @patch("confluence_markdown_exporter.utils.export.export_options")
     def test_complex_filename_sanitization(self, mock_export_options: MagicMock) -> None:
