@@ -245,13 +245,13 @@ class TableConverter(MarkdownConverter):
             return to_markdown_table(rows, headers=headers)
 
         if mode == "aligned":
-            return tabulate(rows, headers=headers, tablefmt="pipe")
+            return tabulate(rows, headers=headers, tablefmt="pipe", disable_numparse=True)
 
         # mode == "mixed"
         if is_nested:
             return to_markdown_table(rows, headers=headers)
 
-        aligned = tabulate(rows, headers=headers, tablefmt="pipe")
+        aligned = tabulate(rows, headers=headers, tablefmt="pipe", disable_numparse=True)
         max_line_len = max(len(line) for line in aligned.splitlines()) if aligned else 0
         if max_line_len > _MAX_TABLE_LINE_LEN:
             return to_markdown_table(rows, headers=headers)
