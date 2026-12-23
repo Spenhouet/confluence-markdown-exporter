@@ -1,6 +1,7 @@
 import json
 import logging
 import re
+import unicodedata
 from pathlib import Path
 
 from confluence_markdown_exporter.utils.app_data_store import get_settings
@@ -138,16 +139,16 @@ def sanitize_key(s: str, connector: str = "_") -> str:
     """Convert an input string to a valid Python/YAML-compatible key.
 
     - Lowercase the string.
-    - Replace non-alphanumeric characters with underscores.
+    - Replace non-alphanumeric characters with underscores. Letters of every script are
+      kept, including their combining marks (e.g. Devanagari vowel signs).
     - Collapse multiple underscores into one.
     - Trim leading/trailing underscores.
     - Prefix with 'key_' if the first character is not a letter or underscore.
     """
-    s = s.lower()
-    s = re.sub(f"[^a-z0-9{connector}]", connector, s)
+    s = "".join(c if unicodedata.category(c)[0] in "LMN" else connector for c in s.lower())
     s = re.sub(f"{connector}+", connector, s)
     s = s.strip(connector)
-    if not re.match(r"^[a-z]", s):
+    if not s[:1].isalpha():
         s = f"key{connector}{s}"
     return s
 

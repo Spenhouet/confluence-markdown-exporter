@@ -1344,6 +1344,22 @@ class TestPagePropertiesFormat:
         assert converter.page_properties["status_2"] == "Review"
         assert converter.page_properties["status_3"] == "Final"
 
+    def test_non_latin_keys_do_not_overwrite_each_other(self) -> None:
+        html = """
+        <div data-macro-name="details">
+            <table>
+                <tr><th>Владелец</th><td>Анна</td></tr>
+                <tr><th>Статус</th><td>Готово</td></tr>
+            </table>
+        </div>
+        """
+        converter = self._converter()
+        with patch("confluence_markdown_exporter.confluence.settings") as s:
+            s.export.page_properties_format = "meta-bind-view-fields"
+            result = converter.convert(html)
+        assert converter.page_properties == {"владелец": "Анна", "статус": "Готово"}
+        assert "`VIEW[{статус}][text(renderMarkdown)]`" in result
+
     def test_duplicate_keys_in_inline_fields(self) -> None:
         html = """
         <div data-macro-name="details">
