@@ -214,3 +214,62 @@ class TestPagesInaccessiblePage:
         assert (stats.exported, stats.failed) == (1, 1)
         accessible.export.assert_called_once_with()
         lockfile.record_page.assert_called_once_with(accessible, [])
+
+
+class TestRedactConfig:
+    """`_redact_config` must not leak credentials in bug report output."""
+
+    @staticmethod
+    def _config() -> dict:
+        return {
+            "auth": {
+                "confluence": {
+                    "https://example.atlassian.net": {
+                        "api_token": "confluence-api-token",
+                        "pat": "confluence-pat",
+                        "username": "confluence-user",
+                        "session_cookies": "confluence-cookie=secret",
+                        "cloud_id": "confluence-cloud-id",
+                    },
+                    "https://confluence.example.com": {
+                        "session_cookies": "",
+                    },
+                },
+                "jira": {
+                    "https://example.atlassian.net": {
+                        "api_token": "jira-api-token",
+                        "pat": "jira-pat",
+                        "username": "jira-user",
+                        "session_cookies": "jira-cookie=secret",
+                        "cloud_id": "jira-cloud-id",
+                    },
+                    "https://jira.example.com": {
+                        "session_cookies": "",
+                    },
+                },
+            },
+            "export": {"output_path": "export-path"},
+        }
+
+    @pytest.mark.parametrize("service", ["confluence", "jira"])
+    def test_redacts_session_cookies(self, service: str) -> None:
+        from confluence_markdown_exporter.main import _redact_config
+
+        redacted = _redact_config(self._config())
+
+        details = redacted["auth"][service]["https://******.atlassian.net"]
+        assert details == {
+            "api_token": "[redacted]",
+            "pat": "[redacted]",
+            "username": "[redacted]",
+            "session_cookies": "[redacted]",
+            "cloud_id": "[redacted]",
+        }
+
+    @pytest.mark.parametrize("service", ["confluence", "jira"])
+    def test_keeps_empty_session_cookies_empty(self, service: str) -> None:
+        from confluence_markdown_exporter.main import _redact_config
+
+        redacted = _redact_config(self._config())
+
+        assert redacted["auth"][service]["[redacted]"] == {"session_cookies": ""}
