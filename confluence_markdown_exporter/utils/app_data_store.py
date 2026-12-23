@@ -306,7 +306,8 @@ class AuthConfig(BaseModel):
                 return details
             # Key stored with a context path must be a prefix of the lookup URL's path
             # (e.g. stored as "https://host/confluence", URL is "https://host/confluence/spaces/...")
-            if parsed.path.startswith(key_parsed.path):
+            key_path = key_parsed.path.rstrip("/")
+            if parsed.path == key_path or parsed.path.startswith(f"{key_path}/"):
                 return details
         return None
 
