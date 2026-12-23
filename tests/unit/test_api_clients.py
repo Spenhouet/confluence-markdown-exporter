@@ -536,6 +536,10 @@ class TestAuthConfigContextPath:
             ("https://other.example.com", "https://host.example.com/confluence"),
             # Different port — must not match
             ("https://host.example.com:8080", "https://host.example.com:9090/confluence"),
+            (
+                "https://host.example.com/confluence",
+                "https://host.example.com/confluence-test/spaces/KEY",
+            ),
             # Gateway URL — must not match by host fallback
             (
                 "https://api.atlassian.com/ex/confluence/CLOUD1",
