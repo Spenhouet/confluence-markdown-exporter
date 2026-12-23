@@ -63,6 +63,23 @@ class TestExtractMermaidData:
         result = extract_mermaid_data(xml_content)
         assert result is None
 
+    def test_extract_skips_user_object_without_mermaid_data(self) -> None:
+        """Test extraction finds mermaid data after a UserObject without it."""
+        xml_content = """<?xml version="1.0" encoding="UTF-8"?>
+<mxfile>
+  <diagram>
+    <mxGraphModel>
+      <root>
+        <UserObject label="Docs" link="https://example.com" />
+        <UserObject mermaidData='{"data": "graph TB\\n  A --> B"}' />
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>"""
+        result = extract_mermaid_data(xml_content)
+        assert result is not None
+        assert "graph TB" in result
+
     def test_extract_invalid_xml(self) -> None:
         """Test extraction with invalid XML returns None."""
         xml_content = "<invalid>xml"
