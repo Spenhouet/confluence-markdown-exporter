@@ -2981,6 +2981,34 @@ class TestAbsoluteUrlPageLinks:
         assert result == "[[SFDC Integration|SFDC_Integration]]"
 
 
+class TestTaskListConversion:
+    """Confluence task lists keep their checkboxes, also inside table cells."""
+
+    TASKS = (
+        '<ul class="inline-task-list">'
+        '<li data-inline-task-id="1" class="checked">Book room - 3rd floor</li>'
+        '<li data-inline-task-id="2">Send notes</li>'
+        "</ul>"
+    )
+
+    def test_task_list_outside_table(self, converter: Page.Converter) -> None:
+        result = converter.convert(self.TASKS).strip()
+        assert result == "- [x] Book room - 3rd floor\n- [ ] Send notes"
+
+    def test_task_list_in_table_cell(self, converter: Page.Converter) -> None:
+        html = f"<table><tr><th>Actions</th></tr><tr><td>{self.TASKS}</td></tr></table>"
+        result = converter.convert(html)
+        assert "| - [x] Book room - 3rd floor<br>- [ ] Send notes |" in result
+
+    def test_single_task_in_table_cell(self, converter: Page.Converter) -> None:
+        html = (
+            "<table><tr><th>Actions</th></tr><tr><td>"
+            '<ul class="inline-task-list"><li data-inline-task-id="1">Send notes</li></ul>'
+            "</td></tr></table>"
+        )
+        assert "| [ ] Send notes |" in converter.convert(html)
+
+
 class TestColumnLayoutConversion:
     """Confluence multi-column layouts must not be stripped from the output.
 

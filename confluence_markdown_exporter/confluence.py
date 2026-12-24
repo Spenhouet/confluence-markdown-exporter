@@ -3854,7 +3854,11 @@ class Page(Document):
             # Convert Confluence task lists to GitHub task lists
             if el.has_attr("data-inline-task-id"):
                 is_checked = el.has_attr("class") and "checked" in el["class"]
-                return md.replace(f"{bullet} ", f"{bullet} {'[x]' if is_checked else '[ ]'} ", 1)
+                checkbox = "[x]" if is_checked else "[ ]"
+                if "td" in self._normalize_parent_tags(parent_tags):
+                    # Items in a table cell have no bullet yet; convert_ul adds it.
+                    return f"{checkbox} {md}" if md.strip() else md
+                return md.replace(f"{bullet} ", f"{bullet} {checkbox} ", 1)
 
             return md
 
