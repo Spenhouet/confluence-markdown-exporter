@@ -77,6 +77,7 @@ from confluence_markdown_exporter.utils.database_cache import DatabaseDataCache
 from confluence_markdown_exporter.utils.database_cache import PageMetadataCache
 from confluence_markdown_exporter.utils.database_cache import fetch_v2_paginated
 from confluence_markdown_exporter.utils.drawio_converter import load_and_parse_drawio
+from confluence_markdown_exporter.utils.export import encode_link_path
 from confluence_markdown_exporter.utils.export import github_heading_slug
 from confluence_markdown_exporter.utils.export import sanitize_filename
 from confluence_markdown_exporter.utils.export import sanitize_key
@@ -1729,9 +1730,9 @@ class Page(Document):
                 return f"[[{target_title}|{label}]]"
             return f"[[{label}]]"
         if page_href == "absolute":
-            return f"[{label}](/{str(target_export_path).lstrip('/')})"
+            return f"[{label}](/{encode_link_path(str(target_export_path).lstrip('/'))})"
         rel = os.path.relpath(target_export_path, self.export_path.parent).replace(os.sep, "/")
-        return f"[{label}]({rel})"
+        return f"[{label}]({encode_link_path(rel)})"
 
     def _format_database_user_cell(self, cell_data: object) -> str:
         names: list[str] = []
@@ -3295,7 +3296,7 @@ class Page(Document):
 
             def _get_path(p: Path) -> str:
                 attachment_path = self._get_path_for_href(p, self._attachment_href)
-                return attachment_path.replace(" ", "%20")
+                return encode_link_path(attachment_path)
 
             def _attachment_link(att: Attachment) -> str:
                 if self._attachment_href == "wiki":
@@ -3761,14 +3762,14 @@ class Page(Document):
                 return f"[[{page.title}]]"
 
             page_path = self._get_path_for_href(page.export_path, self._page_href)
-            return f"[{label}]({page_path.replace(' ', '%20')})"
+            return f"[{label}]({encode_link_path(page_path)})"
 
         def _format_attachment_link(self, attachment: Attachment) -> str:
             if self._attachment_href == "wiki":
                 return f"[[{attachment.export_path.name}|{attachment.title}]]"
 
             path = self._get_path_for_href(attachment.export_path, self._attachment_href)
-            return f"[{attachment.title}]({path.replace(' ', '%20')})"
+            return f"[{attachment.title}]({encode_link_path(path)})"
 
         def _attachment_from_download_href(self, href: str) -> Attachment | None:
             parsed = _safe_urlparse(href)
@@ -4006,7 +4007,7 @@ class Page(Document):
                 el["src"] = data_uri
             else:
                 path = self._get_path_for_href(attachment.export_path, self._attachment_href)
-                el["src"] = path.replace(" ", "%20")
+                el["src"] = encode_link_path(path)
             tags = parent_tags if isinstance(parent_tags, list | set) else set()
             if "_inline" in tags:
                 tags = set(tags)
@@ -4239,8 +4240,8 @@ class Page(Document):
                 preview_path = self._get_path_for_href(
                     preview_attachments[0].export_path, self._attachment_href
                 )
-                drawio_image_embedding = f"![{drawio_name}]({preview_path.replace(' ', '%20')})"
-                drawio_link = f"[{drawio_image_embedding}]({drawio_path.replace(' ', '%20')})"
+                drawio_image_embedding = f"![{drawio_name}]({encode_link_path(preview_path)})"
+                drawio_link = f"[{drawio_image_embedding}]({encode_link_path(drawio_path)})"
             return f"\n{drawio_link}\n\n"
 
         def convert_gliffy(self, el: BeautifulSoup, text: str, parent_tags: list[str]) -> str:
@@ -4278,7 +4279,7 @@ class Page(Document):
             preview_path = self._get_path_for_href(
                 preview_attachments[0].export_path, self._attachment_href
             )
-            return f"\n![{gliffy_name}]({preview_path.replace(' ', '%20')})\n\n"
+            return f"\n![{gliffy_name}]({encode_link_path(preview_path)})\n\n"
 
         def _extract_uml_from_editor2(self, macro_id: str) -> str | None:
             """Extract PlantUML source from editor2 XML by macro-id (Cloud format)."""

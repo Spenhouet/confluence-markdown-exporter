@@ -775,7 +775,7 @@ class TestConfluencePageResolution:
         cell_data = {"type": "pageLink", "value": [{"contentId": "200"}]}
 
         res = db._format_database_cell_value(field, cell_data, for_markdown=True)
-        assert res == "[User Guide](User Guide.md)"
+        assert res == "[User Guide](User%20Guide.md)"
 
     @patch(f"{MODULE}.settings")
     def test_page_status_resolved(self, mock_settings: MagicMock) -> None:
@@ -1043,7 +1043,7 @@ class TestDatabaseExtendedFieldTypesAndCaches:
             target_db._format_database_cell_value(
                 backlink_link_field, entry["values"]["bl-link"], for_markdown=True, entry=entry
             )
-            == "[Referencing Row](Source DB.md)"
+            == "[Referencing Row](Source%20DB.md)"
         )
 
         mock_settings.export.page_href = "absolute"
@@ -1051,7 +1051,7 @@ class TestDatabaseExtendedFieldTypesAndCaches:
             target_db._format_database_cell_value(
                 backlink_link_field, entry["values"]["bl-link"], for_markdown=True, entry=entry
             )
-            == "[Referencing Row](/DEV/Source DB.md)"
+            == "[Referencing Row](/DEV/Source%20DB.md)"
         )
 
         mock_settings.export.page_href = "wiki"
@@ -1238,7 +1238,7 @@ class TestDatabaseExtendedFieldTypesAndCaches:
         res = target_db._format_database_cell_value(
             backlink_field, entry["values"]["bl"], for_markdown=True, entry=entry
         )
-        assert res == "[Design Spec](Source DB.md)"
+        assert res == "[Design Spec](Source%20DB.md)"
 
     @patch(f"{MODULE}.settings")
     def test_backlink_with_direct_content_id_value_formats_page_link(
@@ -1261,4 +1261,4 @@ class TestDatabaseExtendedFieldTypesAndCaches:
         res = db._format_database_cell_value(
             backlink_field, entry["values"]["bl"], for_markdown=True, entry=entry
         )
-        assert res == "[Design Spec](Design Spec.md)"
+        assert res == "[Design Spec](Design%20Spec.md)"

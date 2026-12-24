@@ -134,6 +134,18 @@ def sanitize_filename(filename: str) -> str:
     return sanitized
 
 
+def encode_link_path(path: str) -> str:
+    """Percent-encode the characters of a file path that break a Markdown link.
+
+    A space ends the link destination, ``#`` and ``?`` start a fragment or query, and
+    ``%`` starts an escape sequence, so a link to ``C# 100%.md`` would not find the file.
+    Other characters, such as non-ASCII letters, are kept readable.
+    """
+    # "%" goes first, so that the escapes added after it are not escaped again.
+    path = path.replace("%", "%25")
+    return path.replace(" ", "%20").replace("#", "%23").replace("?", "%3F")
+
+
 def sanitize_key(s: str, connector: str = "_") -> str:
     """Convert an input string to a valid Python/YAML-compatible key.
 
