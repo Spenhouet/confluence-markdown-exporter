@@ -126,9 +126,10 @@ _DATABASE_URL_RE = re.compile(
 )
 
 # 3) Server [/display]/{space_key}[/{page_title}]
+# A personal space key is "~" + username (~jane.doe), as in the cloud pattern above.
 _SERVER_URL_RE = re.compile(
     r"^(?:/display)?"
-    r"/(?P<space_key>[A-Za-z0-9._-]+)"
+    r"/(?P<space_key>[A-Za-z0-9_~.-]+)"
     r"(?:/(?P<page_title>[^/?#]+))?/?$"
 )
 
