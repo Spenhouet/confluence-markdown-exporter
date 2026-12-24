@@ -91,6 +91,7 @@ from confluence_markdown_exporter.utils.rich_console import reset_stats
 from confluence_markdown_exporter.utils.table_converter import _MAX_TABLE_LINE_LEN
 from confluence_markdown_exporter.utils.table_converter import TableConverter
 from confluence_markdown_exporter.utils.table_converter import _render_cell_html
+from confluence_markdown_exporter.utils.table_converter import _table_rows
 from confluence_markdown_exporter.utils.table_converter import normalize_table_cell_text
 from confluence_markdown_exporter.utils.table_converter import to_markdown_table
 
@@ -3058,10 +3059,14 @@ class Page(Document):
             if fmt == "table":
                 return text
 
+            # A table inside a value is part of that value, not more properties.
+            tables = cast("list[Tag]", el.find_all("table"))
+            nested = {id(table) for outer in tables for table in outer.find_all("table")}
             rows = [
-                cast("list[Tag]", tr.find_all(["th", "td"]))
-                for tr in cast("list[Tag]", el.find_all("tr"))
-                if tr
+                cast("list[Tag]", tr.find_all(["th", "td"], recursive=False))
+                for table in tables
+                if id(table) not in nested
+                for tr in _table_rows(table)
             ]
             if not rows:
                 return None
