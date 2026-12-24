@@ -140,6 +140,21 @@ _PARSE_CONFLUENCE_PATH_CASES = [
         "/spaces/~jane.doe/overview",
         ConfluenceRef(space_key="~jane.doe"),
     ),
+    # The same personal space key in a Server/DC URL: /display/~user/Title.
+    # The cloud pattern accepts "~", the server pattern must too, otherwise
+    # links to (and exports of) personal-space pages do not resolve.
+    (
+        "https://confluence.company.com/display/~jane.doe",
+        ConfluenceRef(space_key="~jane.doe"),
+    ),
+    (
+        "/display/~jane.doe/Page+Title",
+        ConfluenceRef(space_key="~jane.doe", page_title="Page Title"),
+    ),
+    (
+        "/~jane.doe/Page+Title",
+        ConfluenceRef(space_key="~jane.doe", page_title="Page Title"),
+    ),
     # Tiny links (the "Copy link" shortlink) carry an encoded page id and no space key.
     (
         "https://company.atlassian.net/wiki/x/Fc1bBw",
