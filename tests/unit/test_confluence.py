@@ -1326,6 +1326,32 @@ class TestPagePropertiesFormat:
         assert "author" in converter.page_properties
         assert "status" in converter.page_properties
 
+    @pytest.mark.parametrize("in_layout_cell", [False, True])
+    def test_table_inside_value_stays_one_property(self, *, in_layout_cell: bool) -> None:
+        html = """
+        <div data-macro-name="details">
+            <table><tbody>
+                <tr><th>Owner</th><td>Ann</td></tr>
+                <tr><th>Reviewers</th><td>
+                    <table><tbody>
+                        <tr><th>Name</th><th>Team</th></tr>
+                        <tr><td>Bob</td><td>Security</td></tr>
+                    </tbody></table>
+                </td></tr>
+            </tbody></table>
+        </div>
+        """
+        if in_layout_cell:
+            html = f"<table><tr><td>{html}</td></tr></table>"
+        converter = self._converter()
+        with patch("confluence_markdown_exporter.confluence.settings") as s:
+            s.export.page_properties_format = "frontmatter"
+            converter.convert(html)
+        assert list(converter.page_properties) == ["owner", "reviewers"]
+        assert converter.page_properties["owner"] == "Ann"
+        assert "Bob" in converter.page_properties["reviewers"]
+        assert "Security" in converter.page_properties["reviewers"]
+
     def test_duplicate_keys_get_numeric_suffix(self) -> None:
         html = """
         <div data-macro-name="details">
