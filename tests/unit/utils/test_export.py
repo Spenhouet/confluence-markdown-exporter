@@ -332,6 +332,20 @@ class TestSanitizeKey:
         result = sanitize_key("@#$%")
         assert result == "key_"
 
+    @pytest.mark.parametrize(
+        ("text", "expected"),
+        [
+            ("Дата релиза", "дата_релиза"),
+            ("负责人", "负责人"),
+            ("Größe (cm)", "größe_cm"),
+            ("स्थिति", "स्थिति"),
+            ("2-й этап", "key_2_й_этап"),
+        ],
+    )
+    def test_non_ascii_letters_are_kept(self, text: str, expected: str) -> None:
+        """Test that keys in other scripts stay readable and distinct."""
+        assert sanitize_key(text) == expected
+
 
 class TestGithubHeadingSlug:
     """Test cases for github_heading_slug function."""
