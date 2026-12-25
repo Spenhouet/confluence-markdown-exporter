@@ -1729,7 +1729,7 @@ class Page(Document):
                 return f"[[{target_title}|{label}]]"
             return f"[[{label}]]"
         if page_href == "absolute":
-            return f"[{label}](/{str(target_export_path).lstrip('/')})"
+            return f"[{label}](/{target_export_path.as_posix().lstrip('/')})"
         rel = os.path.relpath(target_export_path, self.export_path.parent).replace(os.sep, "/")
         return f"[{label}]({rel})"
 
@@ -5496,7 +5496,7 @@ class Page(Document):
                 # something like this: (settings.export.output_path / path).absolute()
                 # In this case the URL will be "absolute" to the export path.
                 # This is useful for local file links.
-                result = "/" + str(path).lstrip("/")
+                result = "/" + path.as_posix().lstrip("/")
             elif style == "wiki":
                 result = path.name
             else:
