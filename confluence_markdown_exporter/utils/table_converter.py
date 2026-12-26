@@ -179,6 +179,9 @@ def _span_attrs(cell: Tag) -> str:
 
 
 def normalize_table_cell_text(text: str) -> str:
+    # A bare "\r" ends a Markdown line just like "\n", so CRLF/CR line endings
+    # (e.g. in <pre> text) must become one <br/> each, not leave a "\r" behind.
+    text = re.sub(r"\r\n?", "\n", text)
     text = text.replace("|", "\\|").replace("\n", "<br/>")
     text = _LEADING_BR_OR_WS.sub("", text)
     return _TRAILING_BR_OR_WS.sub("", text)

@@ -345,6 +345,14 @@ class TestTableConverter:
         # Should be formatted compactly
         assert "  " not in result
 
+    def test_crlf_in_preformatted_cell_stays_one_row(self) -> None:
+        """CRLF line endings in a <pre> cell become <br/>, not a stray carriage return."""
+        html = "<table><tr><th>A</th></tr><tr><td><pre>x\r\ny</pre></td></tr></table>"
+        result = TableConverter().convert(html)
+        assert "\r" not in result
+        assert len(result.splitlines()) == 3  # header, separator, one data row
+        assert "x<br/>y" in result
+
 
 class TestMergedCells:
     """Markdown has no merged cells, so a span repeats its value in every position."""
