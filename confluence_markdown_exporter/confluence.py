@@ -4303,11 +4303,30 @@ class Page(Document):
                     return None
             return None
 
-        def _extract_uml_from_storage(self) -> str | None:
-            """Extract PlantUML source from body.storage by position (Server format)."""
+        def _extract_uml_from_storage(self, el: BeautifulSoup) -> str | None:
+            """Extract PlantUML source from body.storage (Server format).
+
+            The storage macro is matched by macro-id, otherwise by position.
+            """
             storage_macros = self._storage_macros_by_name("plantuml")
-            idx = self._plantuml_index
-            self._plantuml_index += 1
+            macro_id = el.get("data-macro-id")
+            idx = next(
+                (
+                    i
+                    for i, m in enumerate(storage_macros)
+                    if macro_id and m.get("macro-id") == macro_id
+                ),
+                None,
+            )
+            if idx is None:
+                if macro_id and all(m.get("macro-id") for m in storage_macros):
+                    # The macro belongs to an included page, whose source is not in this
+                    # storage. Its position would select an unrelated diagram.
+                    return None
+                # Elements in table cells are converted more than once, so the position
+                # is kept on the element instead of being counted per conversion.
+                idx = int(el.attrs.setdefault("data-plantuml-index", str(self._plantuml_index)))
+            self._plantuml_index = max(self._plantuml_index, idx + 1)
             if idx >= len(storage_macros):
                 return None
             plain_text_body = storage_macros[idx].find("plain-text-body")
@@ -4329,9 +4348,9 @@ class Page(Document):
             2. **Server / Data Center**: ``editor2`` is often empty.  The UML source
                lives as raw ``@startuml`` text inside ``<plain-text-body>`` CDATA
                sections in ``body.storage``.  The view HTML renders each diagram
-               inside a ``<span data-macro-name="plantuml">`` without a ``macro-id``.
-               Diagrams are matched by position (Nth diagram in storage corresponds
-               to the Nth ``<span>`` in view HTML).
+               inside a ``<span data-macro-name="plantuml">``.  Diagrams are matched
+               by ``macro-id`` or, if the view HTML carries none, by position (Nth
+               diagram in storage corresponds to the Nth ``<span>`` in view HTML).
             """
             # Strategy 1: editor2 with macro-id (Cloud)
             macro_id = el.get("data-macro-id")
@@ -4341,7 +4360,7 @@ class Page(Document):
                     return f"\n```plantuml\n{uml}\n```\n\n"
 
             # Strategy 2: body.storage fallback (Server / Data Center)
-            uml = self._extract_uml_from_storage()
+            uml = self._extract_uml_from_storage(el)
             if uml:
                 return f"\n```plantuml\n{uml}\n```\n\n"
 
