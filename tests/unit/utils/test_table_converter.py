@@ -26,6 +26,26 @@ class _CountingTableConverter(TableConverter):
 class TestTableConverter:
     """Test TableConverter class."""
 
+    @pytest.mark.parametrize(
+        ("cell", "expected"),
+        [
+            ("<p><pre>a\n  b\n\nc</pre></p>", "```<br/>a<br/>  b<br/><br/>c<br/>```"),
+            ("<ul><li><p><pre>a\nb</pre></p></li><li>c</li></ul>", "```<br/>a<br/>b<br/>```"),
+        ],
+    )
+    def test_code_block_in_cell_paragraph_keeps_line_breaks(self, cell: str, expected: str) -> None:
+        """A code block inside a <p> of a cell must not collapse into one line."""
+        html = f"<table><tr><th>A</th></tr><tr><td>{cell}</td></tr></table>"
+        result = TableConverter().convert(html)
+        assert len(result.strip().splitlines()) == 3  # header, separator, one data row
+        assert expected in result
+
+    @pytest.mark.parametrize("text", ["one\ntwo", "one \n  two"])
+    def test_wrapped_source_in_cell_paragraph_is_a_space(self, text: str) -> None:
+        """A newline in HTML text is whitespace: neither a line break nor nothing."""
+        html = f"<table><tr><th>A</th></tr><tr><td><p>{text}</p></td></tr></table>"
+        assert "one two" in TableConverter().convert(html)
+
     def test_pipe_character_in_cell(self) -> None:
         """Test that pipe characters are escaped in table cells."""
         html = """
