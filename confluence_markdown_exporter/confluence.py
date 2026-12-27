@@ -2598,6 +2598,7 @@ class Page(Document):
             soup = BeautifulSoup(wrapped, "xml")
             names = Page._extract_macro_diagrams("gliffy", soup)
             names.update(Page._extract_macro_diagrams("drawio", soup))
+            names.update(Page._extract_macro_diagrams("drawio-sketch", soup))
             return names  # noqa: TRY300
         except Exception as e:  # noqa: BLE001
             logger.debug(f"Error parsing clientside macros from storage for page {self.id}: {e}")
@@ -3145,6 +3146,7 @@ class Page(Document):
                     "warning": self.convert_alert,
                     "details": self.convert_page_properties,
                     "drawio": self.convert_drawio,
+                    "drawio-sketch": self.convert_drawio,
                     "gliffy": self.convert_gliffy,
                     "plantuml": self.convert_plantuml,
                     "plantumlcloud": self.convert_plantumlcloud,
@@ -4202,6 +4204,8 @@ class Page(Document):
         def convert_drawio(self, el: BeautifulSoup, text: str, parent_tags: list[str]) -> str:
             """Convert DrawIO diagrams to markdown image/file links.
 
+            Handles the `drawio` macro and the `drawio-sketch` macro of board diagrams.
+
             Supports two strategies:
             1. Cloud/editor2 format: Extract from HTML pattern `|diagramName=....|`
             2. Server/DC fallback: Parse from body.storage structured-macros
@@ -4213,7 +4217,8 @@ class Page(Document):
 
             # Strategy 2: Server/DC fallback
             if not drawio_name:
-                drawio_name = self._extract_macro_param_from_storage(el, "drawio", "diagramName")
+                macro_name = str(el.get("data-macro-name", "drawio"))
+                drawio_name = self._extract_macro_param_from_storage(el, macro_name, "diagramName")
 
             if not drawio_name:
                 return ""

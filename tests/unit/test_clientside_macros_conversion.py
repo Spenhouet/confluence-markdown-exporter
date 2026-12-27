@@ -1,6 +1,7 @@
 """Unit tests for clientside macro rendering (Gliffy, DrawIO Server/DC)."""
 
 from unittest.mock import MagicMock
+from unittest.mock import patch
 
 import pytest
 from bs4 import BeautifulSoup
@@ -249,3 +250,59 @@ class TestDrawIOServerDCFallback:
         result = Converter.convert_drawio(converter, html_el, "", [])
 
         assert "architecture" in result
+
+
+class TestDrawIOSketchMacro:
+    """The draw.io app stores board diagrams in a `drawio-sketch` macro.
+
+    It has the same parameters, attachments and view HTML as the `drawio` macro.
+    """
+
+    STORAGE = "".join(
+        f'<ac:structured-macro ac:name="{macro}" ac:macro-id="{macro_id}">'
+        f'<ac:parameter ac:name="diagramName">{name}</ac:parameter>'
+        "</ac:structured-macro>"
+        for macro, macro_id, name in (
+            ("drawio", "id-1", "architecture"),
+            ("drawio-sketch", "id-2", "brainstorming"),
+        )
+    )
+
+    def test_sketch_attachments_are_exported(self) -> None:
+        """The attachments of a board diagram are selected for the export."""
+        names = Page._clientside_macro_attachment_names(SimplePageForTesting(self.STORAGE))
+        assert names == {
+            "architecture",
+            "architecture.png",
+            "brainstorming",
+            "brainstorming.png",
+        }
+
+    def test_sketch_is_converted_like_drawio(self) -> None:
+        """Both macros on one page link their own diagram and preview image."""
+        page = MagicMock(spec=Page)
+        page.body_storage = self.STORAGE
+        page.body = "".join(
+            f'<div class="conf-macro output-block" data-hasbody="false" '
+            f'data-macro-name="{macro}" data-macro-id="{macro_id}">'
+            f'<div style="display:none">{name}</div>'
+            f'<div class="drawio-macro" data-macroid="{macro_id}"></div></div>'
+            for macro, macro_id, name in (
+                ("drawio", "id-1", "architecture"),
+                ("drawio-sketch", "id-2", "brainstorming"),
+            )
+        )
+
+        def get_atts(title: str) -> list[MagicMock]:
+            suffix = "" if title.endswith(".png") else ".drawio"
+            return [MagicMock(export_path=f"attachments/{title}{suffix}")]
+
+        page.get_attachments_by_title = MagicMock(side_effect=get_atts)
+
+        with patch.object(Converter, "_get_path_for_href", lambda _self, path, _style: path):
+            result = Converter(page).convert(page.body)
+
+        for name in ("architecture", "brainstorming"):
+            assert (
+                f"[![{name}](attachments/{name}.png)](attachments/{name}.drawio)" in result
+            )
