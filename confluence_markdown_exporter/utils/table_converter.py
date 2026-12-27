@@ -3,6 +3,7 @@ import re
 from typing import cast
 
 from bs4 import BeautifulSoup
+from bs4 import NavigableString
 from bs4 import Tag
 from markdown_it import MarkdownIt
 from markdownify import MarkdownConverter
@@ -409,5 +410,15 @@ class TableConverter(MarkdownConverter):
         tags = self._normalize_parent_tags(parent_tags)
         md = super().convert_p(el, text, tags)
         if "td" in tags:
-            md = md.replace("\n", "") + "<br/>"
+            # A newline would end the table row or split a list item. Those left here are
+            # real line breaks, e.g. of a code block; see process_text for the others.
+            md = md.replace("\n", "<br/>") + "<br/>"
         return md
+
+    def process_text(self, el: NavigableString, parent_tags: set[str] | None = None) -> str:
+        text = super().process_text(el, parent_tags=parent_tags)
+        tags = parent_tags or set()
+        if {"td", "p"} <= tags and "pre" not in tags:
+            # Outside <pre>, a newline in HTML text is whitespace and not a line break.
+            text = text.replace("\n", " ")
+        return text
