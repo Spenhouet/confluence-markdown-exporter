@@ -27,6 +27,7 @@ def _make_mock_page(
     *,
     base_url: str = _TEST_BASE_URL,
     space_key: str = _TEST_SPACE_KEY,
+    page_type: str = "page",
 ) -> MagicMock:
     """Create a mock page/descendant with the attributes used by LockfileManager."""
     page = MagicMock()
@@ -36,6 +37,7 @@ def _make_mock_page(
     page.title = f"Page {page_id}"
     page.base_url = base_url
     page.space.key = space_key
+    page.type = page_type
     return page
 
 
@@ -298,6 +300,18 @@ class TestLockfileManagerRecordPage:
             saved = json.loads(lockfile_path.read_text(encoding="utf-8"))
             pages = saved["orgs"][_TEST_BASE_URL]["spaces"][_TEST_SPACE_KEY]["pages"]
             assert pages["100"]["version"] == 2
+
+    def test_record_page_stores_type(self) -> None:
+        """The content type is recorded, because a database has more files to clean up."""
+        with tempfile.TemporaryDirectory() as tmp:
+            lockfile_path = Path(tmp) / LOCKFILE_FILENAME
+            LockfileManager._lockfile_path = lockfile_path
+            LockfileManager._lock = ConfluenceLock()
+
+            page = _make_mock_page(100, 1, "space/Tasks.md", page_type="database")
+            LockfileManager.record_page(page)
+
+            assert ConfluenceLock.load(lockfile_path).all_pages()["100"].type == "database"
 
     def test_record_page_adds_to_seen_page_ids(self) -> None:
         """record_page adds the page ID to the seen set."""
@@ -573,6 +587,78 @@ class TestLockfileManagerCleanup:
             assert not md_file.exists()
             assert not sidecar.exists()
 
+    def test_cleanup_deletes_data_files_for_removed_database(self) -> None:
+        """A deleted database's '.csv' and '.json' files are deleted along with the page file."""
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp)
+            (output / "space").mkdir()
+            files = [output / "space" / f"Tasks{suffix}" for suffix in (".md", ".csv", ".json")]
+            for file in files:
+                file.write_text("content")
+
+            LockfileManager._output_path = output
+            LockfileManager._lockfile_path = output / LOCKFILE_FILENAME
+            LockfileManager._lock = _lock_with_pages({
+                "100": PageEntry(
+                    title="Tasks", version=1, export_path="space/Tasks.md", type="database"
+                ),
+            })
+            LockfileManager._all_entries_snapshot = dict(LockfileManager._lock.all_pages())
+
+            LockfileManager.remove_pages({"100"})
+
+            assert [file.name for file in files if file.exists()] == []
+
+    def test_cleanup_deletes_data_files_for_moved_database(self) -> None:
+        """A renamed database leaves no old data files, even when it has no '.md' file.
+
+        The old entry has no type, as in a lockfile written before types were recorded.
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp)
+            (output / "space").mkdir()
+            for name in ("Old.csv", "Old.json", "New.csv", "New.json"):
+                (output / "space" / name).write_text(name)
+
+            LockfileManager._output_path = output
+            LockfileManager._lockfile_path = output / LOCKFILE_FILENAME
+            LockfileManager._all_entries_snapshot = {
+                "100": PageEntry(title="Old", version=1, export_path="space/Old.md"),
+            }
+            LockfileManager._lock = _lock_with_pages({
+                "100": PageEntry(
+                    title="New", version=2, export_path="space/New.md", type="database"
+                ),
+            })
+            LockfileManager._seen_page_ids = {"100"}
+
+            LockfileManager.remove_pages(set())
+
+            left = sorted(file.name for file in (output / "space").iterdir())
+            assert left == ["New.csv", "New.json"]
+
+    def test_cleanup_keeps_csv_and_json_next_to_page(self) -> None:
+        """Next to a regular page, a '.csv' or '.json' is an attachment or the user's own file."""
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp)
+            (output / "space").mkdir()
+            for name in ("Budget.md", "Budget.csv", "Budget.json"):
+                (output / "space" / name).write_text(name)
+
+            LockfileManager._output_path = output
+            LockfileManager._lockfile_path = output / LOCKFILE_FILENAME
+            LockfileManager._lock = _lock_with_pages({
+                "100": PageEntry(
+                    title="Budget", version=1, export_path="space/Budget.md", type="page"
+                ),
+            })
+            LockfileManager._all_entries_snapshot = dict(LockfileManager._lock.all_pages())
+
+            LockfileManager.remove_pages({"100"})
+
+            left = sorted(file.name for file in (output / "space").iterdir())
+            assert left == ["Budget.csv", "Budget.json"]
+
     def test_cleanup_keeps_old_path_taken_by_another_page(self) -> None:
         """Two pages swapping export paths keep both freshly exported files."""
         with tempfile.TemporaryDirectory() as tmp:
@@ -619,6 +705,34 @@ class TestLockfileManagerCleanup:
             }
             LockfileManager._lock = _lock_with_pages({
                 "100": PageEntry(title="PAGE", version=2, export_path="a/PAGE.md"),
+            })
+            LockfileManager._seen_page_ids = {"100"}
+
+            LockfileManager.remove_pages(set())
+
+            assert exported.read_text() == "new content"
+
+    def test_cleanup_keeps_data_file_on_case_only_rename(self) -> None:
+        """A case-only rename must not delete a database that is only exported as '.csv'."""
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp)
+            (output / "a").mkdir()
+            exported = output / "a" / "Tasks.csv"
+            exported.write_text("new content")
+            if not (output / "a" / "TASKS.csv").exists():
+                pytest.skip("Filesystem is case-sensitive")
+
+            LockfileManager._output_path = output
+            LockfileManager._lockfile_path = output / LOCKFILE_FILENAME
+            LockfileManager._all_entries_snapshot = {
+                "100": PageEntry(
+                    title="Tasks", version=1, export_path="a/Tasks.md", type="database"
+                ),
+            }
+            LockfileManager._lock = _lock_with_pages({
+                "100": PageEntry(
+                    title="TASKS", version=2, export_path="a/TASKS.md", type="database"
+                ),
             })
             LockfileManager._seen_page_ids = {"100"}
 
