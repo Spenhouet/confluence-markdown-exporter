@@ -536,7 +536,7 @@ With `False`, every page is exported again, but the lockfile is still read and u
 
 ### export.cleanup_stale
 
-After export, delete local files for pages removed from Confluence or whose export path has changed. Renaming or moving a page in Confluence changes its export path, so the file at the previous path is removed along with its `.comments.md` sidecar. Renaming a parent page also changes the path of every descendant, because `{ancestor_titles}` is part of the default `export.page_path`.
+After export, delete local files for pages removed from Confluence or whose export path has changed. Renaming or moving a page in Confluence changes its export path, so the file at the previous path is removed along with its `.comments.md` sidecar and, for a database, its `.csv` and `.json` files. Renaming a parent page also changes the path of every descendant, because `{ancestor_titles}` is part of the default `export.page_path`.
 
 A page that moved to another space counts as removed from the space it left. Its file there is deleted on the next export of that space, even if the other space is never exported.
 

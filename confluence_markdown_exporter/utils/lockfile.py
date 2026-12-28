@@ -42,6 +42,19 @@ def _try_unlink(path: Path) -> bool:
     return True
 
 
+def _exported_files(export_path: str, content_type: str) -> list[Path]:
+    """List every file a page can be exported to, given its export path and content type.
+
+    Only a database is also written as '.csv' and '.json'. Next to any other page, such a
+    file is an attachment or the user's own.
+    """
+    page_file = Path(export_path)
+    suffixes = [".comments.md"]
+    if content_type == "database":
+        suffixes += [".csv", ".json"]
+    return [page_file, *(page_file.with_name(page_file.stem + suffix) for suffix in suffixes)]
+
+
 class AttachmentEntry(BaseModel):
     """Entry for a single attachment tracked in the lock file."""
 
@@ -55,6 +68,7 @@ class PageEntry(BaseModel):
     title: str
     version: int
     export_path: str
+    type: str = ""  # Content type, such as "page" or "database". Empty in older lock files.
     attachments: dict[str, AttachmentEntry] = Field(default_factory=dict)
 
 
@@ -170,6 +184,7 @@ class ConfluenceLock(BaseModel):
             title=page.title,
             version=page.version.number,
             export_path=str(page.export_path),
+            type=page.type,
             attachments=attachment_entries or {},
         )
 
@@ -368,20 +383,20 @@ class LockfileManager:
         return result
 
     @classmethod
-    def _unlink_page_files(cls, export_path: str) -> bool:
-        """Delete the page file at *export_path* and its comments sidecar.
+    def _unlink_page_files(cls, export_path: str, content_type: str) -> bool:
+        """Delete every file the page at *export_path* was exported to.
 
-        Returns True if the page file itself existed and was removed.
+        Returns True if any of them existed and was removed.
         """
         if cls._output_path is None:
             return False
-        target = cls._output_path / export_path
-        removed = _try_unlink(target)
-        _try_unlink(target.parent / f"{target.stem}.comments.md")
+        removed = False
+        for file in _exported_files(export_path, content_type):
+            removed |= _try_unlink(cls._output_path / file)
         return removed
 
     @classmethod
-    def _resolves_to_same_file(cls, old_path: str, new_path: str) -> bool:
+    def _resolves_to_same_file(cls, old_path: Path, new_path: Path) -> bool:
         """Check whether two export paths are the same file on disk.
 
         Paths are compared as strings elsewhere, but a case-only rename on a
@@ -409,7 +424,9 @@ class LockfileManager:
                 continue
             if old_entry.export_path == new_entry.export_path:
                 continue
-            if cls._resolves_to_same_file(old_entry.export_path, new_entry.export_path):
+            old_files = _exported_files(old_entry.export_path, new_entry.type)
+            new_files = _exported_files(new_entry.export_path, new_entry.type)
+            if any(map(cls._resolves_to_same_file, old_files, new_files)):
                 logger.debug(
                     "Old and new path of page %s are the same file — keeping %s",
                     page_id,
@@ -423,7 +440,7 @@ class LockfileManager:
                     old_entry.export_path,
                 )
                 continue
-            if cls._unlink_page_files(old_entry.export_path):
+            if cls._unlink_page_files(old_entry.export_path, new_entry.type):
                 logger.info("Deleted old path for moved page: %s", old_entry.export_path)
 
     @classmethod
@@ -452,7 +469,7 @@ class LockfileManager:
             result_delete_ids.add(page_id)
             if path_owners.get(entry.export_path, set()) - {page_id}:
                 logger.debug("Path of deleted page %s is claimed by another page.", page_id)
-            elif cls._unlink_page_files(entry.export_path):
+            elif cls._unlink_page_files(entry.export_path, entry.type):
                 logger.info("Deleted removed page: %s", entry.export_path)
 
         if result_delete_ids:
