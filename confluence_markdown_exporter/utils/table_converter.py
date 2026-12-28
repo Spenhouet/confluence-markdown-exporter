@@ -366,6 +366,17 @@ class TableConverter(MarkdownConverter):
         # markdownify 1.x passes set[str]; older versions passed bool (convert_as_inline)
         return parent_tags if isinstance(parent_tags, list | set) else set()
 
+    @staticmethod
+    def _nested_list_break(el: Tag, tags: "TableConverter.ParentTags") -> str:
+        """Return the line break between a list nested in a cell and the item text before it.
+
+        A <p> already ends with a break, see `convert_p`.
+        """
+        if "li" not in tags:
+            return ""
+        before = next((s for s in el.previous_siblings if str(s).strip()), None)
+        return "" if before is None or getattr(before, "name", None) == "p" else "<br>"
+
     def convert_ol(
         self, el: BeautifulSoup, text: str, parent_tags: "TableConverter.ParentTags | bool"
     ) -> str:
@@ -379,7 +390,7 @@ class TableConverter(MarkdownConverter):
                 f"{start + i}. {item}".rstrip() if item.strip() else str(start + i)
                 for i, item in enumerate(lines)
             ]
-            return "<br>".join(n for n in numbered if n)
+            return self._nested_list_break(el, tags) + "<br>".join(n for n in numbered if n)
         return super().convert_ol(el, text, tags)
 
     def convert_li(
@@ -398,9 +409,9 @@ class TableConverter(MarkdownConverter):
             items = [item for item in text.splitlines() if item.strip()]
             if not items:
                 return ""
-            if len(items) == 1:
+            if len(items) == 1 and "li" not in tags:
                 return items[0]
-            return "- " + "<br>- ".join(items)
+            return self._nested_list_break(el, tags) + "- " + "<br>- ".join(items)
         return super().convert_ul(el, text, tags)
 
     def convert_p(
