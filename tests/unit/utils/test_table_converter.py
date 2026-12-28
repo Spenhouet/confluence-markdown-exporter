@@ -262,6 +262,20 @@ class TestTableConverter:
         assert "<br>- Second" in result
         assert "<br>- Third" in result
 
+    @pytest.mark.parametrize(
+        ("cell", "expected"),
+        [
+            ("<ul><li>a<ul><li>b</li><li>c</li></ul></li></ul>", "a<br>- b<br>- c"),
+            ("<ul><li>a<ul><li>b</li></ul></li><li>c</li></ul>", "- a<br>- b<br>- c"),
+            ("<ol><li><strong>a</strong><ol><li>b</li></ol></li></ol>", "1. **a**<br>1. b"),
+            ("<ul><li><p>a</p><ul><li><p>b</p></li></ul></li></ul>", "a <br/>- b"),
+        ],
+    )
+    def test_nested_list_in_cell_starts_on_its_own_line(self, cell: str, expected: str) -> None:
+        """A nested list must not run into the text of the item that holds it."""
+        html = f"<table><tr><th>A</th></tr><tr><td>{cell}</td></tr></table>"
+        assert f"| {expected} |" in TableConverter(table_column_width="compact").convert(html)
+
     def test_td_detection_still_works_with_set_parent_tags(self) -> None:
         """set-based parent_tags (markdownify 1.x) must still trigger td-specific behaviour."""
         converter = TableConverter()
