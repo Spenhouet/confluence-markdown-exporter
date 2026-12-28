@@ -81,6 +81,20 @@ def converter() -> Page.Converter:
     return Page.Converter(MockPage())
 
 
+class TestExpandContainer:
+    """The expand macro becomes <details>, whose <summary> holds HTML."""
+
+    def test_title_keeps_angle_brackets(self) -> None:
+        page = MockPage()
+        page.html = (
+            '<div class="expand-container"><div class="expand-control">'
+            '<span class="expand-control-text">Sort a List&lt;String&gt; &amp; a &lt;b&gt;</span>'
+            '</div><div class="expand-content"><p>Body</p></div></div>'
+        )
+        result = Page.Converter(page).markdown  # type: ignore[arg-type]
+        assert "<summary>Sort a List&lt;String&gt; &amp; a &lt;b&gt;</summary>" in result
+
+
 class TestSquareBracketEscaping:
     """Square brackets in plain text must be escaped to avoid markdown link syntax."""
 

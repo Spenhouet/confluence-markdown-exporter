@@ -3186,6 +3186,9 @@ class Page(Document):
                 summary_element.get_text().strip() if summary_element else "Click here to expand..."
             )
 
+            # <summary> holds HTML, where a title like "List<String>" would lose its brackets
+            summary_text = html.escape(summary_text, quote=False)
+
             # Extract content from expand-content
             content_element = el.find("div", class_="expand-content")
             # Recursively convert the content
